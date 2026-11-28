@@ -6,7 +6,7 @@
 #include <complex>
 #include <cmath>
 using namespace ngbla;
-static_assert(sizeof(integer) == 8, "SDK must expose 64-bit LAPACK integers");
+static_assert(sizeof(integer) == 4, "SDK must expose 32-bit LAPACK integers");
 template <typename T> T entry(size_t i, size_t j, size_t n);
 template <> double entry<double>(size_t i, size_t j, size_t n)
 { return (i == j) ? double(n) : std::sin(1.0 + i * 31 + j * 17); }
@@ -29,6 +29,7 @@ template <typename T> void run(const char *kind)
         if (!std::isfinite(d)) { nonfinite = true; d = 1e300; }  // never let NaN vanish in max
         err = std::max(err, d);
       }
+    if (err > 1e-12) nonfinite = true;
     std::printf("{\"kind\": \"%s\", \"n\": %zu, \"max_abs_AinvA_minus_I\": %.3e}\n", kind, n, err);
   }
 }

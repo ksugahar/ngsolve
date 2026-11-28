@@ -16,6 +16,9 @@ param(
   [string[]] $LeakPatterns = @('C:/temp', 'MATLAB/R20', 'maintainer-checkouts')
 )
 $ErrorActionPreference = "Stop"
+# absolute paths: the relocated consumer gets NGSolve_DIR from $Job
+$Job = [IO.Path]::GetFullPath($Job); $Out = [IO.Path]::GetFullPath($Out)
+New-Item -ItemType Directory -Force -Path $Job, $Out | Out-Null
 $MwLib = (Join-Path $Matlab "extern/lib/win64/microsoft").Replace('\','/')
 $MwBin = Join-Path $Matlab "bin\win64"
 $CudaRoot = (Join-Path $Matlab "sys/cuda/win64/cuda").Replace('\','/')
@@ -48,7 +51,7 @@ if ((Test-Path "$Rel\sdk\bin\ngscudalib.dll") -ne [bool]$Cuda) { $res.failures +
 
 try {   # an aborted step is recorded as a failure in check.json
 # 4. find_package consumer: build, then run the CPU LAPACK check
-$cudaArgs = if ($Cuda) { @("-DCHECK_CUDA=ON", "-DCUDAToolkit_ROOT=$CudaRoot", "-DMatlab_ROOT_DIR=$($Matlab.Replace('\','/'))") } else { @("-DCHECK_CUDA=OFF") }
+$cudaArgs = @(if ($Cuda) { "-DCHECK_CUDA=ON", "-DCUDAToolkit_ROOT=$CudaRoot", "-DMatlab_ROOT_DIR=$($Matlab.Replace('\','/'))" } else { "-DCHECK_CUDA=OFF" })
 & cmake -S $Consumer -B "$Rel\b" -G Ninja -DCMAKE_BUILD_TYPE=Release "-DNGSolve_DIR=$RelC/cmake" "-DCMAKE_EXE_LINKER_FLAGS=/LIBPATH:`"$MwLib`"" "-DCMAKE_SHARED_LINKER_FLAGS=/LIBPATH:`"$MwLib`"" @cudaArgs 2>&1 | Set-Content "$Out\consumer-configure.log"
 if ($LASTEXITCODE) { throw "consumer configure failed, see consumer-configure.log" }
 & cmake --build "$Rel\b" -- -v 2>&1 | Set-Content "$Out\consumer-build.log"

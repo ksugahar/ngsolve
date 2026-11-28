@@ -59,7 +59,7 @@ Step "describe" { git -C $Netgen describe --tags --long --dirty; git -C $NGSolve
 $common = @("-G", "Ninja", "-DCMAKE_BUILD_TYPE=Release", "-DUSE_CCACHE=OFF", "-DCMAKE_INSTALL_PREFIX=$Inst")
 Step "netgen configure" { cmake -S $Netgen -B "$Job\b-netgen" @common -DUSE_SUPERBUILD=ON -DBUILD_ZLIB=ON -DUSE_PYTHON=OFF -DUSE_GUI=OFF -DUSE_OCC=OFF -DUSE_NATIVE_ARCH=OFF -DENABLE_UNIT_TESTS=OFF }
 Step "netgen build" { cmake --build "$Job\b-netgen" --target install }
-$cudaArgs = if ($Cuda) { @("-DUSE_CUDA=ON", "-DCUDAToolkit_ROOT=$CudaRoot") } else { @("-DUSE_CUDA=OFF") }
+$cudaArgs = @(if ($Cuda) { "-DUSE_CUDA=ON", "-DCUDAToolkit_ROOT=$CudaRoot" } else { "-DUSE_CUDA=OFF" })
 Step "ngsolve configure" { cmake -S $NGSolve -B "$Job\b-ngsolve" @common -DUSE_SUPERBUILD=OFF "-DNetgen_DIR=$Inst/cmake" -DUSE_MKL=OFF -DUSE_LAPACK=ON "-DLAPACK_LIBRARIES=libmwlapack;libmwblas" -DLAPACK_ILP64=ON "-DCMAKE_SHARED_LINKER_FLAGS=/LIBPATH:`"$MwLib`"" "-DCMAKE_EXE_LINKER_FLAGS=/LIBPATH:`"$MwLib`"" -DUSE_UMFPACK=OFF -DBUILD_STUB_FILES=OFF @cudaArgs }
 Step "ngsolve build" { cmake --build "$Job\b-ngsolve" --target install -- -k 0 }
 Copy-Item "$Job\b-netgen\CMakeCache.txt" "$Out\CMakeCache-netgen.txt"

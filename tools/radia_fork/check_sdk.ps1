@@ -1,6 +1,7 @@
 # Check a packed MEX SDK zip: relocation, path leaks, Python freedom, the
-# find_package consumer (real and complex ILP64 LAPACK), and for a CUDA SDK
-# the ngscudalib exports/imports plus a linked exe and mexw64.
+# find_package consumer (real and complex LP64 LAPACK through oneMKL mkl_rt,
+# plus a linked LP64 LAPACK MEX), and for a CUDA SDK the ngscudalib
+# exports/imports plus a linked exe and mexw64.
 #
 # Nothing here creates a CUDA context: GPU execution belongs on a GPU host.
 #
@@ -11,6 +12,8 @@ param(
   [Parameter(Mandatory)] [string] $Out,
   [Parameter(Mandatory)] [string] $Matlab,
   [switch] $Cuda,
+  [string] $Python = "python",
+  [string] $MklVersion = "2026.2.1",
   [string] $VcVars = "C:\Program Files (x86)\Microsoft Visual Studio\2022\BuildTools\VC\Auxiliary\Build\vcvars64.bat",
   [string] $MsvcVersion = "14.44",
   [string[]] $LeakPatterns = @('C:/temp', 'MATLAB/R20', 'maintainer-checkouts')
@@ -19,19 +22,26 @@ $ErrorActionPreference = "Stop"
 # absolute paths: the relocated consumer gets NGSolve_DIR from $Job
 $Job = [IO.Path]::GetFullPath($Job); $Out = [IO.Path]::GetFullPath($Out)
 New-Item -ItemType Directory -Force -Path $Job, $Out | Out-Null
-$MwLib = (Join-Path $Matlab "extern/lib/win64/microsoft").Replace('\','/')
 $MwBin = Join-Path $Matlab "bin\win64"
 $CudaRoot = (Join-Path $Matlab "sys/cuda/win64/cuda").Replace('\','/')
 $Consumer = Join-Path $PSScriptRoot "consumer"
 cmd /c "`"$VcVars`" -vcvars_ver=$MsvcVersion >nul && set" | ForEach-Object {
   if ($_ -match '^([^=]+)=(.*)$') { [Environment]::SetEnvironmentVariable($Matches[1], $Matches[2]) } }
 $env:CL = "/utf-8"
-if (Test-Path "$Job\venv\Scripts") { $env:PATH = "$Job\venv\Scripts;$env:PATH" }
+# the consumer links and runs the MKL the SDK was built against, from its own venv
+$Venv = "$Job\mkl-venv"
+if (-not (Test-Path "$Venv\Scripts\python.exe")) { & $Python -m venv $Venv; if ($LASTEXITCODE) { throw "venv failed" } }
+& "$Venv\Scripts\python.exe" -m pip install -q cmake==3.31.10 ninja==1.13.2 "mkl==$MklVersion" "mkl-devel==$MklVersion"
+if ($LASTEXITCODE) { throw "pip install failed" }
+$MklLib = "$Venv\Library\lib".Replace('\','/'); $MklBin = "$Venv\Library\bin"
+if (-not (Test-Path "$MklLib/mkl_rt.lib")) { throw "mkl_rt.lib missing in $MklLib" }
+$env:PATH = "$Venv\Scripts;$env:PATH"
+$env:MKL_INTERFACE_LAYER = "LP64"; $env:MKL_THREADING_LAYER = "SEQUENTIAL"
 $dumpbin = (Get-Command dumpbin.exe).Source
 function Dump([string]$mode, [string]$f) { $o = & $dumpbin $mode $f; if ($LASTEXITCODE) { throw "dumpbin $mode failed on $f" }; $o }
 function Deps([string]$f) { @(Dump '-dependents' $f | Select-String '\.dll' | ForEach-Object { $_.Line.Trim() } | Where-Object { $_ -notmatch '^Dump of' }) }
 
-$res = [ordered]@{ zip = (Split-Path $Zip -Leaf); zip_sha256 = (Get-FileHash $Zip -Algorithm SHA256).Hash.ToLower(); cuda = [bool]$Cuda; failures = @() }
+$res = [ordered]@{ zip = (Split-Path $Zip -Leaf); zip_sha256 = (Get-FileHash $Zip -Algorithm SHA256).Hash.ToLower(); cuda = [bool]$Cuda; mkl = $MklVersion; failures = @() }
 $Rel = Join-Path $Job ("reloc-" + [guid]::NewGuid().ToString("N").Substring(0, 8))  # fresh directory owned by this run
 Expand-Archive $Zip "$Rel\sdk"; $RelC = "$Rel\sdk".Replace('\','/')
 
@@ -51,14 +61,18 @@ if ((Test-Path "$Rel\sdk\bin\ngscudalib.dll") -ne [bool]$Cuda) { $res.failures +
 
 try {   # an aborted step is recorded as a failure in check.json
 # 4. find_package consumer: build, then run the CPU LAPACK check
-$cudaArgs = @(if ($Cuda) { "-DCHECK_CUDA=ON", "-DCUDAToolkit_ROOT=$CudaRoot", "-DMatlab_ROOT_DIR=$($Matlab.Replace('\','/'))" } else { "-DCHECK_CUDA=OFF" })
-& cmake -S $Consumer -B "$Rel\b" -G Ninja -DCMAKE_BUILD_TYPE=Release "-DNGSolve_DIR=$RelC/cmake" "-DCMAKE_EXE_LINKER_FLAGS=/LIBPATH:`"$MwLib`"" "-DCMAKE_SHARED_LINKER_FLAGS=/LIBPATH:`"$MwLib`"" @cudaArgs 2>&1 | Set-Content "$Out\consumer-configure.log"
+$cudaArgs = @(if ($Cuda) { "-DCHECK_CUDA=ON", "-DCUDAToolkit_ROOT=$CudaRoot" } else { "-DCHECK_CUDA=OFF" })
+& cmake -S $Consumer -B "$Rel\b" -G Ninja -DCMAKE_BUILD_TYPE=Release "-DNGSolve_DIR=$RelC/cmake" "-DMatlab_ROOT_DIR=$($Matlab.Replace('\','/'))" "-DCMAKE_EXE_LINKER_FLAGS=/LIBPATH:`"$MklLib`"" "-DCMAKE_SHARED_LINKER_FLAGS=/LIBPATH:`"$MklLib`"" @cudaArgs 2>&1 | Set-Content "$Out\consumer-configure.log"
 if ($LASTEXITCODE) { throw "consumer configure failed, see consumer-configure.log" }
 & cmake --build "$Rel\b" -- -v 2>&1 | Set-Content "$Out\consumer-build.log"
 if ($LASTEXITCODE) { throw "consumer build failed, see consumer-build.log" }
-$res.lapack_link = @(Select-String -Path "$Out\consumer-build.log" -Pattern 'libmw(lapack|blas)\.lib' -AllMatches | ForEach-Object { $_.Matches.Value } | Sort-Object -Unique)
-if ($res.lapack_link.Count -ne 2) { $res.failures += "lapack_not_from_target" }
-$env:PATH = "$Rel\sdk\bin;$MwBin;$env:PATH"
+$res.lapack_link = @(Select-String -Path "$Out\consumer-build.log" -Pattern '(mkl_rt|libmw(lapack|blas))\.lib' -AllMatches | ForEach-Object { $_.Matches.Value } | Sort-Object -Unique)
+if (($res.lapack_link -join ',') -ne 'mkl_rt.lib') { $res.failures += "lapack_not_mkl_rt" }
+$res.lp64_mex_imports = Deps "$Rel\b\lp64_lapack_mex.mexw64"
+$res.libngsolve_imports = Deps "$Rel\sdk\bin\libngsolve.dll"
+foreach ($k in 'lp64_mex_imports', 'libngsolve_imports') {   # oneMKL runtime, never MATLAB's ILP64 libmw*
+  if (-not @($res[$k] | Where-Object { $_ -match '^mkl_rt\.\d+\.dll$' }).Count -or @($res[$k] | Where-Object { $_ -match '^libmw(lapack|blas)' }).Count) { $res.failures += $k } }
+$env:PATH = "$Rel\sdk\bin;$MklBin;$MwBin;$env:PATH"
 $run = & "$Rel\b\lapack_check.exe"; if ($LASTEXITCODE) { throw "lapack_check failed" }
 $res.cpu_lapack = @($run | ForEach-Object { $_ | ConvertFrom-Json })
 $want = @('real/7', 'real/64', 'real/300', 'complex/7', 'complex/64', 'complex/300')

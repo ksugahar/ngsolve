@@ -98,6 +98,7 @@ if [ -z "${WHEELHOUSE:-}" ] && [ "$NETGEN_BUNDLED_OCC" = 0 ]; then (cd "$NETGEN"
 (cd "$NETGEN" && "$PY" -m build --wheel --no-isolation "${SKIP[@]}" --outdir "$DIST" -Cbuild-dir="$JOB/b-netgen" "${NG_ARGS[@]}" .)
 step "netgen repair"
 "$PY" -m auditwheel repair --exclude 'libTK*' --exclude 'libngcore.so' --exclude 'libnglib.so' -w "$WH" "$DIST"/netgen_mesher_radia-*.whl
+"$PY" "$NETGEN/tests/check_wheel_elf_paths.py" "$WH"/netgen_mesher_radia-*.whl
 "$PY" -m pip install -q --no-deps "$WH"/netgen_mesher_radia-*.whl
 
 # direct ngsolve builds against the installed netgen-mesher: the ngsolve superbuild
@@ -156,6 +157,7 @@ SITE=$(find "$JOB/b-ngsolve" -name 'CMakeCache.txt' -exec grep -hE '^(BLAS|LAPAC
 [ -z "$SITE" ] || { echo "ngsolve links a host BLAS/LAPACK: $SITE" >&2; exit 1; }
 step "ngsolve repair"
 "$PY" -m auditwheel repair --exclude 'libTK*' --exclude 'libngcore.so' --exclude 'libnglib.so' "${EXCLUDE[@]}" -w "$WH" "$DIST"/ngsolve_radia-*.whl
+"$PY" "$NETGEN/tests/check_wheel_elf_paths.py" "$WH"/ngsolve_radia-*.whl
 
 step "contents"
 "$PY" - "$WH" "$NETGEN_BUNDLED_OCC" <<'EOF'

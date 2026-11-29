@@ -1,3 +1,7 @@
+if(NOT SKBUILD)
+  set(NGSOLVE_CONFIG_INSTALL_PREFIX "${CMAKE_INSTALL_PREFIX}")
+  set(NGSOLVE_CONFIG_NETGEN_DIR "${NETGEN_DIR}")
+endif()
 set(NGSOLVE_USE_MKL $<BOOL:${USE_MKL}>)
 configure_file(config/config.py ${CMAKE_CURRENT_BINARY_DIR}/config.py @ONLY)
 

@@ -85,7 +85,7 @@ if ($ngWheel.Count -ne 1) { throw "expected one netgen wheel in $Dist, found $($
 function Repair-Wheel($wheel, [string[]]$repairArgs) {
   Push-Location $Job
   try {
-    & $py -m delvewheel repair @repairArgs -w repaired "dist/$($wheel.Name)"
+    & $py -m delvewheel repair --no-diagnostic @repairArgs -w repaired "dist/$($wheel.Name)"
     if ($LASTEXITCODE -ne 0) { throw "delvewheel repair failed" }
   } finally { Pop-Location }
   $repaired = Join-Path $Job "repaired/$($wheel.Name)"

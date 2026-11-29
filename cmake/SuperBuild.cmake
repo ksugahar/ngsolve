@@ -288,7 +288,13 @@ if(USE_UMFPACK)
     set(UMFPACK_STATIC ON)
     string(REPLACE ";" "|" LAPACK_LIBRARIES_LIST "${LAPACK_LIBRARIES}")
     if(MSVC)
-      set(SUITESPARSE_CMAKE_ARGS "-DCMAKE_C_FLAGS=${CMAKE_C_FLAGS} /wd4244 /wd4068")
+      set(suitesparse_c_flags "${CMAKE_C_FLAGS} /wd4244 /wd4068")
+      if(SKBUILD)
+        # CHOLMOD embeds __FILE__ in diagnostics linked into the wheel DLL.
+        file(TO_NATIVE_PATH "${CMAKE_CURRENT_BINARY_DIR}" suitesparse_build_prefix)
+        string(APPEND suitesparse_c_flags " \"/d1trimfile:${suitesparse_build_prefix}\"")
+      endif()
+      set(SUITESPARSE_CMAKE_ARGS "-DCMAKE_C_FLAGS=${suitesparse_c_flags}")
     endif()
     ExternalProject_Add(
       suitesparse

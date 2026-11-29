@@ -51,7 +51,7 @@ set(NGSOLVE_MAX_SYS_DIM       @MAX_SYS_DIM@)
 
 set(NGSOLVE_COMPILE_FLAGS "@ngscxx_define_flags@" CACHE STRING "Preprocessor definitions of ngscxx")
 set(NGSOLVE_LINK_FLAGS "@ngsld_flags@" CACHE STRING "Link flags set in ngsld")
-set(NGSOLVE_INCLUDE_DIRS @ngscxx_include_dirs@ CACHE STRING "Include dirs set in ngscxx")
+set(NGSOLVE_INCLUDE_DIRS @NGSOLVE_CONFIG_INCLUDE_DIRS@ CACHE STRING "Include dirs set in ngscxx")
 
 set(NGSOLVE_INSTALL_DIR_PYTHON  @NGSOLVE_INSTALL_DIR_PYTHON@)
 set(NGSOLVE_INSTALL_DIR_BIN     @NGSOLVE_INSTALL_DIR_BIN@)

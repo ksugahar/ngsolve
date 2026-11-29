@@ -33,7 +33,15 @@ $env:GIT_CONFIG_KEY_1 = "safe.directory"; $env:GIT_CONFIG_VALUE_1 = $NGSolve.Rep
 if ((Test-Path $Job) -and (Get-ChildItem -Force $Job | Where-Object Name -ne 'owner.json')) { throw "$Job is not empty; use a fresh job directory" }
 $Wh = "$Out\wheelhouse"
 if ((Test-Path $Wh) -and (Get-ChildItem -Force $Wh)) { throw "$Wh is not empty; use a fresh output directory" }
+if (-not $env:RADIA_PUBLIC_NAME_RULES_FILE) { throw "A reviewed wheel privacy policy is required" }
+$Job = [IO.Path]::GetFullPath($Job)
+$Out = [IO.Path]::GetFullPath($Out)
+$Wh = Join-Path $Out "wheelhouse"
 New-Item -ItemType Directory -Force -Path $Job, $Out | Out-Null
+$env:TEMP = Join-Path $Job "tmp"
+$env:TMP = $env:TEMP
+New-Item -ItemType Directory -Force $env:TEMP | Out-Null
+
 function G([string]$repo) { $o = & git.exe -C $repo @args; if ($LASTEXITCODE) { throw "git failed in ${repo}: $args" }; $o }
 $receipt = [ordered]@{ lane = $(if ($Cuda) { "pybind11-cuda-mkl" } else { "pybind11-cpu-mkl" }); mkl = $MklVersion }
 foreach ($r in @{netgen = $Netgen; ngsolve = $NGSolve}.GetEnumerator()) {
@@ -74,7 +82,21 @@ try {
 } finally { Pop-Location }
 $ngWheel = @(Get-ChildItem "$Dist\netgen_mesher_radia-*.whl")
 if ($ngWheel.Count -ne 1) { throw "expected one netgen wheel in $Dist, found $($ngWheel.Count)" }
-Step "netgen repair" { & $py -m delvewheel repair --exclude "TK*.dll" --exclude "nglib.dll" --exclude "ngcore.dll" -w $Wh $ngWheel[0].FullName }
+function Repair-Wheel($wheel, [string[]]$repairArgs) {
+  Push-Location $Job
+  try {
+    & $py -m delvewheel repair @repairArgs -w repaired "dist/$($wheel.Name)"
+    if ($LASTEXITCODE -ne 0) { throw "delvewheel repair failed" }
+  } finally { Pop-Location }
+  $repaired = Join-Path $Job "repaired/$($wheel.Name)"
+  if (-not (Test-Path -LiteralPath $repaired)) { throw "Repaired wheel missing" }
+  Step "wheel privacy" {
+    & $py "$Netgen/tests/check_wheel_private_paths.py" --root $Netgen --root $NGSolve --root $Job --root $Out $repaired
+  }
+  New-Item -ItemType Directory -Force -Path $Wh | Out-Null
+  Copy-Item -LiteralPath $repaired -Destination $Wh
+}
+Repair-Wheel $ngWheel[0] @("--exclude", "TK*.dll", "--exclude", "nglib.dll", "--exclude", "ngcore.dll")
 Step "netgen install" { & $py -m pip install --no-deps (Get-ChildItem "$Wh\netgen_mesher_radia-*.whl").FullName }
 
 # ngsolve: MKL single dynamic library, loaded from the mkl wheel at import
@@ -107,7 +129,7 @@ try {
 } finally { Pop-Location }
 $ngsWheel = @(Get-ChildItem "$Dist\ngsolve_radia-*.whl")
 if ($ngsWheel.Count -ne 1) { throw "expected one ngsolve_radia wheel in $Dist, found $($ngsWheel.Count)" }
-Step "ngsolve repair" { & $py -m delvewheel repair --ignore-existing --namespace-pkg "netgen;netgen.libs;netgen.include" --exclude "nglib.dll" --exclude "ngcore.dll" --exclude "TK*.dll" --exclude "mkl_*.dll" --exclude "libiomp5md.dll" @cudaExclude -w $Wh $ngsWheel.FullName }
+Repair-Wheel $ngsWheel[0] (@("--ignore-existing", "--namespace-pkg", "netgen;netgen.libs;netgen.include", "--exclude", "nglib.dll", "--exclude", "ngcore.dll", "--exclude", "TK*.dll", "--exclude", "mkl_*.dll", "--exclude", "libiomp5md.dll") + $cudaExclude)
 
 # no NVIDIA library may be bundled into a repaired wheel
 Add-Type -AssemblyName System.IO.Compression.FileSystem

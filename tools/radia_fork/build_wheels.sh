@@ -28,6 +28,8 @@ if [ -n "${CUDA_ROOT:-}" ] && [ -z "${CUDA_ARCH:-}" ]; then echo "CUDA_ROOT need
 if [ -d "$OUT/wheelhouse" ] && [ -n "$(ls -A "$OUT/wheelhouse")" ]; then
   echo "$OUT/wheelhouse is not empty; use a fresh output directory" >&2; exit 1; fi
 mkdir -p "$JOB" "$OUT"; JOB=$(realpath "$JOB"); OUT=$(realpath "$OUT")
+export TMPDIR="$JOB/tmp"
+mkdir -p "$TMPDIR"
 for r in "$NETGEN" "$NGSOLVE"; do
   [ -z "$(git -C "$r" status --porcelain --ignore-submodules=none)" ] || { echo "$r is not clean" >&2; exit 1; }; done
 NG_HEAD=$(git -C "$NETGEN" rev-parse HEAD); NGS_HEAD=$(git -C "$NGSOLVE" rev-parse HEAD)
@@ -35,6 +37,13 @@ GITLINK=$(git -C "$NGSOLVE" ls-tree HEAD external_dependencies/netgen | awk '{pr
 [ "$NG_HEAD" = "$GITLINK" ] || { echo "Netgen HEAD $NG_HEAD is not the NGSolve gitlink $GITLINK" >&2; exit 1; }
 rm -f "$OUT/receipt.json"
 step() { echo "=== $1 $(date -Iseconds)"; }
+# The release host adds its reviewed private-name policy after artifact recovery.
+# Here, reject embedded build and source roots even when that policy is offline.
+PRIVACY_ARGS=(--root "$NETGEN" --root "$NGSOLVE" --root "$JOB" --root "$OUT")
+if [ -z "${RADIA_PUBLIC_NAME_RULES_FILE:-}" ]; then
+  PRIVACY_ARGS+=(--roots-only)
+fi
+
 
 export NGSOLVE_EXTRA_REQUIREMENTS="" NETGEN_BUNDLED_OCC=0   # never inherited from the caller
 export CMAKE_BUILD_PARALLEL_LEVEL=$CORES CMAKE_GENERATOR=Ninja NETGEN_ARCH=${NETGEN_ARCH:-}
@@ -99,6 +108,7 @@ if [ -z "${WHEELHOUSE:-}" ] && [ "$NETGEN_BUNDLED_OCC" = 0 ]; then (cd "$NETGEN"
 step "netgen repair"
 "$PY" -m auditwheel repair --exclude 'libTK*' --exclude 'libngcore.so' --exclude 'libnglib.so' -w "$WH" "$DIST"/netgen_mesher_radia-*.whl
 "$PY" "$NETGEN/tests/check_wheel_elf_paths.py" "$WH"/netgen_mesher_radia-*.whl
+"$PY" "$NETGEN/tests/check_wheel_private_paths.py" "${PRIVACY_ARGS[@]}" "$WH"/netgen_mesher_radia-*.whl
 "$PY" -m pip install -q --no-deps "$WH"/netgen_mesher_radia-*.whl
 
 # direct ngsolve builds against the installed netgen-mesher: the ngsolve superbuild
@@ -158,6 +168,7 @@ SITE=$(find "$JOB/b-ngsolve" -name 'CMakeCache.txt' -exec grep -hE '^(BLAS|LAPAC
 step "ngsolve repair"
 "$PY" -m auditwheel repair --exclude 'libTK*' --exclude 'libngcore.so' --exclude 'libnglib.so' "${EXCLUDE[@]}" -w "$WH" "$DIST"/ngsolve_radia-*.whl
 "$PY" "$NETGEN/tests/check_wheel_elf_paths.py" "$WH"/ngsolve_radia-*.whl
+"$PY" "$NETGEN/tests/check_wheel_private_paths.py" "${PRIVACY_ARGS[@]}" "$WH"/ngsolve_radia-*.whl
 
 step "contents"
 "$PY" - "$WH" "$NETGEN_BUNDLED_OCC" <<'EOF'

@@ -1,0 +1,50 @@
+name: Publish approved r18 CPU wheels to PyPI
+
+'on':
+  push:
+    tags:
+      - 'pypi-6.2.2608.post499-cpu-r18'
+
+permissions:
+  contents: read
+
+jobs:
+  publish:
+    runs-on: ubuntu-24.04
+    environment: pypi
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - name: Download and verify the exact accepted assets
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          staging_tag='pypi-assets-6.2.2608.post499-cpu-r18'
+          win='ngsolve_radia-6.2.2608.post499-cp312-cp312-win_amd64.whl'
+          linux='ngsolve_radia-6.2.2608.post499-cp312-cp312-manylinux_2_27_x86_64.manylinux_2_28_x86_64.whl'
+          expected_assets="$(printf '%s\n' "$win" "$linux" | sort)"
+          actual_assets="$(gh release view "$staging_tag" --repo "$GITHUB_REPOSITORY" --json assets --jq '.assets[].name' | sort)"
+          if [[ "$actual_assets" != "$expected_assets" ]]; then
+            printf 'Staging release assets differ from the approved two-wheel list.\n' >&2
+            diff -u <(printf '%s\n' "$expected_assets") <(printf '%s\n' "$actual_assets") >&2 || true
+            exit 1
+          fi
+
+          mkdir dist
+          gh release download "$staging_tag" --repo "$GITHUB_REPOSITORY" --dir dist --pattern "$win" --pattern "$linux"
+          actual_files="$(find dist -mindepth 1 -maxdepth 1 -printf '%f\n' | sort)"
+          if [[ "$actual_files" != "$expected_assets" ]]; then
+            printf 'Downloaded files differ from the approved two-wheel list.\n' >&2
+            exit 1
+          fi
+          cd dist
+          sha256sum --strict --check <<EOF
+          439d3dbced78077921a25f02be9f680fb13c6d5ffcd3435613aaa6d3f49d75da  $win
+          a51dc822b02ec445ebe27440fe8b3eff92825fbeed611b5ea918e2cdad5033d1  $linux
+          EOF
+
+      - name: Publish verified wheels
+        uses: pypa/gh-action-pypi-publish@ed0c53931b1dc9bd32cbe73a98c7f6766f8a527e # v1.13.0 (commit)

@@ -1,4 +1,5 @@
 #ifdef NGS_PYTHON
+#include "einsum_path.hpp"
 #include <core/python_ngcore.hpp>
 #include "../ngstd/python_ngstd.hpp"
 #include "python_fem.hpp"
@@ -1924,7 +1925,64 @@ static shared_ptr<LinearFormIntegrator> ForTrafo (shared_ptr<LinearFormIntegrato
 }
 
 
+static ngfem::tensor_internal::EinsumPath
+GetNumpyEinsumPath(const string &signature,
+                   const Array<shared_ptr<CoefficientFunction>>& input_cfs)
+{
+  py::gil_scoped_acquire gil;
+
+  auto np = py::module::import("numpy");
+
+  bool new_numpy_einsum_layout = np.attr("__version__").attr("__ge__")("2.4.1").cast<bool>();
+
+  using namespace pybind11::literals;
+  py::object einsum_path = np.attr("einsum_path");
+
+  py::list inputs{};
+  for (auto icf: input_cfs)
+  {
+    py::array::ShapeContainer shape{};
+    for (int dim: icf->Dimensions())
+      shape->push_back(dim);
+    inputs.append(py::array_t<double>(shape));
+  }
+
+  py::object res;
+  try
+  {
+    res = einsum_path(signature, *inputs, "einsum_call"_a = true);
+  }
+  catch (const exception& e)
+  {
+    cout << "Exception in call to einsum_path"
+         << "\n\t"
+         << "for signature" << signature
+         << "\n\t"
+         << "and input dims \n";
+    for (auto cf : input_cfs)
+      cout << cf->Dimensions() << "\n";
+    cout << endl;
+    cout << e.what();
+    throw;
+  }
+
+  auto res_tuple = py::extract<py::tuple>(res)();
+  auto path = py::extract<py::list>(res_tuple[1])();
+  ngfem::tensor_internal::EinsumPath contractions;
+  for (size_t j: Range(path.size()))
+  {
+    auto op = py::extract<py::tuple>(path[j])();
+    vector<size_t> indices;
+    for (const auto &item : py::extract<py::tuple>(op[0])())
+      indices.push_back(py::extract<size_t>(item)());
+    contractions.emplace_back(std::move(indices),
+                              py::cast<string>(op[new_numpy_einsum_layout ? 1 : 2]));
+  }
+  return contractions;
+}
+
 void NGS_DLL_HEADER ExportNgfem(py::module &m) {
+  tensor_internal::SetEinsumPathProvider(GetNumpyEinsumPath);
 
   py::enum_<ELEMENT_TYPE>(m, "ET", "Enumeration of all supported element types.")
     .value("POINT", ET_POINT)     .value("SEGM", ET_SEGM)

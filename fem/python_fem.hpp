@@ -37,8 +37,6 @@ namespace ngfem
   void ExportStdMathFunction_(py::module &m, string name,
                               string description)
   {
-    static RegisterClassForArchive<cl_UnaryOpCF<FUNC>, CoefficientFunction> reguopcf;
-
     m.def(name.c_str(), py::vectorize([](double x)
     {
         FUNC func;

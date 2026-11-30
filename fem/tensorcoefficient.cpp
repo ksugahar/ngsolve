@@ -4,26 +4,28 @@
 /* Date:   01. Apr. 2022                                             */
 /*********************************************************************/
 
+#include <atomic>
 #include <cmath>
 #include <set>
 
-#ifdef NGS_PYTHON
-#include "../ngstd/ngstd.hpp"
-#include "../ngstd/python_ngstd.hpp"
-#endif // NGS_PYTHON
-
 #include "tensorcoefficient.hpp"
+#include "einsum_path.hpp"
 #include "coefficient_impl.hpp"
 #include "coefficient_matrix.hpp"
 
 #include <core/register_archive.hpp>
-#ifdef NGS_PYTHON
-#include <core/python_ngcore.hpp> // for shallow archive
-#endif // NGS_PYTHON
 
 namespace ngfem {
 
     namespace tensor_internal {
+
+        static std::atomic<EinsumPathProvider> einsum_path_provider{nullptr};
+
+        void SetEinsumPathProvider(EinsumPathProvider provider)
+        {
+          einsum_path_provider.store(provider);
+        }
+
 
         template <typename T>
         void archive_array_shallow(Archive& ar, T& array) {
@@ -793,76 +795,29 @@ namespace ngfem {
           options["optimize_path"] = false;
           options["expand_einsum"] = false;
 
-#ifndef NGS_PYTHON
-          throw Exception("Function not available");
-#else // NGS_PYTHON
-
-          namespace py = pybind11;
-
-          auto np = py::module::import("numpy");
-
-          bool new_numpy_einsum_layout = np.attr("__version__").attr("__ge__")("2.4.1").cast<bool>();
-
-          using namespace pybind11::literals;
-          py::object einsum_path = np.attr("einsum_path");
-
-          py::list inputs{};
-          for (auto icf: input_cfs)
-          {
-            py::array::ShapeContainer shape{};
-            for (int dim: icf->Dimensions())
-              shape->push_back(dim);
-            inputs.append(py::array_t<double>(shape));
-          }
-
-          py::object res;
-          try
-          {
-            res = einsum_path(signature, *inputs, "einsum_call"_a = true);
-          }
-          catch (const exception& e)
-          {
-            cout << "Exception in call to einsum_path"
-                 << "\n\t"
-                 << "for signature" << signature
-                 << "\n\t"
-                 << "and input dims \n";
-            for (auto cf : input_cfs)
-              cout << cf->Dimensions() << "\n";
-            cout << endl;
-            cout << e.what();
-            throw e;
-          }
-
-
-          auto res_tuple = py::extract<py::tuple>(res)();
-          auto path = py::extract<py::list>(res_tuple[1])();
+          auto provider = einsum_path_provider.load();
+          if (!provider)
+            throw Exception("Einsum path optimizer is not registered");
+          auto path = provider(signature, input_cfs);
           Array<shared_ptr<CoefficientFunction>> tp_inputs{input_cfs};
-          for (size_t j: Range(path.size()))
+          for (const auto& [indices, contraction] : path)
           {
-            auto op = py::extract<py::tuple>(path[j])();
             Array<shared_ptr<CoefficientFunction>> new_inputs;
             Array<shared_ptr<CoefficientFunction>> old_inputs;
-            auto in_indices = py::extract<py::tuple>(op[0])();
             Array<bool> drop_from_old(tp_inputs.Size());
             drop_from_old = false;
-            for (const auto &item: in_indices)
+            for (size_t in_idx : indices)
             {
-              auto in_idx = py::extract<size_t>(item)();
               new_inputs.Append(tp_inputs[in_idx]);
               drop_from_old[in_idx] = true;
             }
-            for (size_t i: Range(tp_inputs.Size()))
+            for (auto i : Range(tp_inputs.Size()))
               if (!drop_from_old[i])
                 old_inputs.Append(tp_inputs[i]);
-
-            string new_signature = py::cast<string>(op[new_numpy_einsum_layout ? 1 : 2]);
-
             tp_inputs = old_inputs;
-            tp_inputs.Append(EinsumCF(new_signature, new_inputs, options));
+            tp_inputs.Append(EinsumCF(contraction, new_inputs, options));
           }
           return tp_inputs.Last();
-#endif // NGS_PYTHON
         }
 
 

@@ -1,8 +1,10 @@
 # Build the Python-free MEX SDK (CPU, optionally CUDA) of the netgen and
 # ngsolve forks on Windows, then pack it as a relocatable zip.
 #
-# BLAS/LAPACK are MATLAB's ILP64 libmwblas/libmwlapack, given by name; the
-# consumer supplies MATLAB's extern/lib directory. No Python is used.
+# BLAS/LAPACK are oneMKL mkl_rt with 32-bit LAPACK integers (LP64), the MKL of
+# the pip wheels, installed at -MklVersion into the job venv. Consumers link
+# mkl_rt from the same MKL and run with MKL_INTERFACE_LAYER=LP64. Python is
+# build tooling only: the SDK binaries do not use it.
 #
 #   pwsh -File build_sdk.ps1 -Netgen <netgen checkout> -NGSolve <ngsolve checkout> `
 #        -Job <scratch dir> -Out <evidence dir> -Matlab <MATLAB root> [-Cuda] [-Cores 8]
@@ -15,6 +17,7 @@ param(
   [switch] $Cuda,
   [int] $Cores = 8,
   [string] $Python = "python",
+  [string] $MklVersion = "2026.2.1",
   [string] $VcVars = "C:\Program Files (x86)\Microsoft Visual Studio\2022\BuildTools\VC\Auxiliary\Build\vcvars64.bat",
   [string] $MsvcVersion = "14.44"
 )
@@ -25,7 +28,6 @@ $Netgen = (Resolve-Path $Netgen).Path; $NGSolve = (Resolve-Path $NGSolve).Path
 $env:GIT_CONFIG_COUNT = "2"
 $env:GIT_CONFIG_KEY_0 = "safe.directory"; $env:GIT_CONFIG_VALUE_0 = $Netgen.Replace('\','/')
 $env:GIT_CONFIG_KEY_1 = "safe.directory"; $env:GIT_CONFIG_VALUE_1 = $NGSolve.Replace('\','/')
-$MwLib = (Join-Path $Matlab "extern/lib/win64/microsoft").Replace('\','/')
 $CudaRoot = (Join-Path $Matlab "sys/cuda/win64/cuda").Replace('\','/')
 $Name = if ($Cuda) { "ngsolve-sdk-cuda-win64" } else { "ngsolve-sdk-cpu-win64" }
 # a fresh job root: CMake install never removes stale files and the pack takes the whole prefix
@@ -52,15 +54,19 @@ $env:CL = "/utf-8"                       # sources are UTF-8 on any code page
 $env:CMAKE_BUILD_PARALLEL_LEVEL = "$Cores"
 
 Step "venv" { & $Python -m venv "$Job\venv" }
-Step "tools" { & "$Job\venv\Scripts\python.exe" -m pip install -q cmake==3.31.10 ninja==1.13.2 }
+Step "tools" { & "$Job\venv\Scripts\python.exe" -m pip install -q cmake==3.31.10 ninja==1.13.2 "mkl==$MklVersion" "mkl-devel==$MklVersion" "mkl-include==$MklVersion" }
+$MklLib = "$Job\venv\Library\lib"
+if (-not (Test-Path "$MklLib\mkl_rt.lib")) { throw "mkl_rt.lib missing in $MklLib" }
+$env:LIB = "$MklLib;$env:LIB"
+$receipt.mkl = $MklVersion; $receipt.lapack_integer_bits = 32
 $env:PATH = "$Job\venv\Scripts;$env:PATH"
 $Inst = "$Job\sdk".Replace('\','/')
 Step "describe" { git -C $Netgen describe --tags --long --dirty; git -C $NGSolve describe --tags --long --dirty }
 $common = @("-G", "Ninja", "-DCMAKE_BUILD_TYPE=Release", "-DUSE_CCACHE=OFF", "-DCMAKE_INSTALL_PREFIX=$Inst")
 Step "netgen configure" { cmake -S $Netgen -B "$Job\b-netgen" @common -DUSE_SUPERBUILD=ON -DBUILD_ZLIB=ON -DUSE_PYTHON=OFF -DUSE_GUI=OFF -DUSE_OCC=OFF -DUSE_NATIVE_ARCH=OFF -DENABLE_UNIT_TESTS=OFF }
 Step "netgen build" { cmake --build "$Job\b-netgen" --target install }
-$cudaArgs = if ($Cuda) { @("-DUSE_CUDA=ON", "-DCUDAToolkit_ROOT=$CudaRoot") } else { @("-DUSE_CUDA=OFF") }
-Step "ngsolve configure" { cmake -S $NGSolve -B "$Job\b-ngsolve" @common -DUSE_SUPERBUILD=OFF "-DNetgen_DIR=$Inst/cmake" -DUSE_MKL=OFF -DUSE_LAPACK=ON "-DLAPACK_LIBRARIES=libmwlapack;libmwblas" -DLAPACK_ILP64=ON "-DCMAKE_SHARED_LINKER_FLAGS=/LIBPATH:`"$MwLib`"" "-DCMAKE_EXE_LINKER_FLAGS=/LIBPATH:`"$MwLib`"" -DUSE_UMFPACK=OFF -DBUILD_STUB_FILES=OFF @cudaArgs }
+$cudaArgs = @(if ($Cuda) { "-DUSE_CUDA=ON", "-DCUDAToolkit_ROOT=$CudaRoot" } else { "-DUSE_CUDA=OFF" })
+Step "ngsolve configure" { cmake -S $NGSolve -B "$Job\b-ngsolve" @common -DUSE_SUPERBUILD=OFF "-DNetgen_DIR=$Inst/cmake" -DUSE_MKL=OFF -DUSE_LAPACK=ON "-DLAPACK_LIBRARIES=mkl_rt" -DLAPACK_ILP64=OFF -DBLA_SIZEOF_INTEGER=4 -DUSE_UMFPACK=OFF -DBUILD_STUB_FILES=OFF @cudaArgs }
 Step "ngsolve build" { cmake --build "$Job\b-ngsolve" --target install -- -k 0 }
 Copy-Item "$Job\b-netgen\CMakeCache.txt" "$Out\CMakeCache-netgen.txt"
 Copy-Item "$Job\b-ngsolve\CMakeCache.txt" "$Out\CMakeCache-ngsolve.txt"

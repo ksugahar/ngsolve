@@ -1,6 +1,6 @@
 include_directories(BEFORE ${CMAKE_CURRENT_SOURCE_DIR})
 
-add_library( ngsolve ${NGSOLVE_LIB_TYPE} ngsolve.cpp python_solve.cpp)
+add_library( ngsolve ${NGSOLVE_LIB_TYPE} ngsolve.cpp)
 target_include_directories(ngsolve PRIVATE ${NETGEN_PYTHON_INCLUDE_DIRS})
 target_link_libraries(ngsolve PUBLIC netgen_lib netgen_core_lib ngcomp ngfem ngsbem ngsfmm ngbla ngla ngstd PRIVATE "$<BUILD_INTERFACE:netgen_python>" )
 install( TARGETS ngsolve ${ngs_install_dir} )
@@ -17,7 +17,8 @@ if (WIN32)
 endif(WIN32)
 
 if(NETGEN_USE_PYTHON)
-    add_library( ngslib SHARED ngspy.cpp )
+    add_library( ngslib SHARED ngspy.cpp python_solve.cpp )
+    target_include_directories(ngslib PRIVATE ${NETGEN_PYTHON_INCLUDE_DIRS})
 
     set_target_properties(ngslib PROPERTIES SUFFIX ".so")
     set_target_properties(ngslib PROPERTIES PREFIX "")

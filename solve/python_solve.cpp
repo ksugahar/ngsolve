@@ -1,3 +1,5 @@
+#undef NGS_EXPORTS
+
 #ifdef NGS_PYTHON
 #include "../ngstd/python_ngstd.hpp"
 #include<pybind11/numpy.h>
@@ -12,7 +14,7 @@ typedef GridFunction GF;
 
 void ExportVisFunctions(py::module &m);
 
-void NGS_DLL_HEADER ExportNgsolve(py::module &m ) {
+void ExportNgsolve(py::module &m ) {
     m.def ("__Cleanup", []()
             {
               GetPreconditionerClasses().Cleanup();

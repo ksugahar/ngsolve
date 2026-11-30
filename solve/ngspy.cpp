@@ -20,7 +20,7 @@ void NGS_DLL_HEADER ExportNgsfmm(py::module &m);
 void NGS_DLL_HEADER ExportNgsbem(py::module &m);
 void NGS_DLL_HEADER ExportNgla(py::module &m);
 void NGS_DLL_HEADER ExportNgcomp(py::module &m);
-void NGS_DLL_HEADER ExportNgsolve(py::module &m);
+void ExportNgsolve(py::module &m);
 
 // char * libargv = (char*) { "libngs" };
 // MyMPI mpiinit (1, &libargv);

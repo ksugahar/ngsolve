@@ -267,6 +267,26 @@ namespace ngfem
   
 
 
+  // Register before unpacking an archive in a fresh process.
+  static const std::tuple<
+    RegisterClassForArchive<cl_UnaryOpCF<GenericSin>, CoefficientFunction>,
+    RegisterClassForArchive<cl_UnaryOpCF<GenericCos>, CoefficientFunction>,
+    RegisterClassForArchive<cl_UnaryOpCF<GenericTan>, CoefficientFunction>,
+    RegisterClassForArchive<cl_UnaryOpCF<GenericSinh>, CoefficientFunction>,
+    RegisterClassForArchive<cl_UnaryOpCF<GenericCosh>, CoefficientFunction>,
+    RegisterClassForArchive<cl_UnaryOpCF<GenericASinh>, CoefficientFunction>,
+    RegisterClassForArchive<cl_UnaryOpCF<GenericACosh>, CoefficientFunction>,
+    RegisterClassForArchive<cl_UnaryOpCF<GenericExp>, CoefficientFunction>,
+    RegisterClassForArchive<cl_UnaryOpCF<GenericLog>, CoefficientFunction>,
+    RegisterClassForArchive<cl_UnaryOpCF<GenericATan>, CoefficientFunction>,
+    RegisterClassForArchive<cl_UnaryOpCF<GenericACos>, CoefficientFunction>,
+    RegisterClassForArchive<cl_UnaryOpCF<GenericASin>, CoefficientFunction>,
+    RegisterClassForArchive<cl_UnaryOpCF<GenericSqrt>, CoefficientFunction>,
+    RegisterClassForArchive<cl_UnaryOpCF<GenericErf>, CoefficientFunction>,
+    RegisterClassForArchive<cl_UnaryOpCF<GenericFloor>, CoefficientFunction>,
+    RegisterClassForArchive<cl_UnaryOpCF<GenericCeil>, CoefficientFunction>
+  > std_math_archive_types;
+
   template <typename FUNC>
   shared_ptr<CoefficientFunction> MakeStdMathFunction(shared_ptr<CoefficientFunction> x)
   {

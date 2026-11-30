@@ -1,3 +1,5 @@
+#undef NGS_EXPORTS
+
 #ifdef NGS_PYTHON
 #include <la.hpp>
 // #include <parallelngs.hpp>
@@ -265,7 +267,7 @@ void ExportSparseMatrix(py::module m)
     (m, (string("SparseMatrixSymmetric") + typeid(T).name()).c_str());
 }
 
-void NGS_DLL_HEADER ExportNgla(py::module &m) {
+void ExportNgla(py::module &m) {
 
 #ifdef USE_ACCELERATE_SPARSE
   RegisterAccelerateSparseInverse();

@@ -1,3 +1,5 @@
+#undef NGS_EXPORTS
+
 #ifdef NGS_PYTHON
 
 #include "python_ngstd.hpp"
@@ -352,7 +354,7 @@ static void ExportGPU (py::module & m)
 }
 
 
-void NGS_DLL_HEADER  ExportNgstd(py::module & m) {
+void ExportNgstd(py::module & m) {
   try {
       auto numpy = py::module::import("numpy");
       have_numpy = !numpy.is_none();

@@ -40,7 +40,7 @@ using netgen::h_argv;
 #endif
 
 
-#ifdef NGS_PYTHON
+#ifdef NGS_EMBED_PYTHON
 // #include <dlfcn.h>  // dlopen of python lib ???
 #include "../ngstd/python_ngstd.hpp"
 
@@ -417,7 +417,7 @@ int NGS_LoadPy (ClientData clientData,
 	  string filename = argv[1];
 	  cout << IM(3) << "(should) load python file '" << filename << "'" << endl;
 
-#ifdef NGS_PYTHON
+#ifdef NGS_EMBED_PYTHON
 	  {
         std::thread([](string init_file_)
           {
@@ -532,7 +532,7 @@ int NGS_PythonShell (ClientData clientData,
       Ng_Tcl_SetResult (interp, (char*)"This feature is not available when running from Python", NG_TCL_STATIC);
       return NG_TCL_ERROR;
   }
-#ifdef NGS_PYTHON
+#ifdef NGS_EMBED_PYTHON
   SpawnPython();
   return NG_TCL_OK;
 #else
@@ -718,7 +718,7 @@ int NGSolve_Init (Tcl_Interp * interp)
 
   
 
-#ifdef NGS_PYTHON
+#ifdef NGS_EMBED_PYTHON
 
   // Only initialize a python environment if Netgen was started using the executable
   // In case we start the GUI from python, no further initialization is needed here
@@ -825,7 +825,7 @@ void NGSolve_Exit ()
 
 extern "C" void NGS_ParallelRun (const string & message);
 
-#ifdef NGS_PYTHON
+#ifdef NGS_EMBED_PYTHON
 void Parallel_InitPython ()
 {
   static bool python_initialized = false;
@@ -883,7 +883,7 @@ void NGS_ParallelRun (const string & message)
     }
 
 
-#ifdef NGS_PYTHON
+#ifdef NGS_EMBED_PYTHON
   else if (message.substr(0,7) == "ngs_py " ) 
     {
 

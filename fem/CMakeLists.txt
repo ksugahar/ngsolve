@@ -26,7 +26,7 @@ add_library(ngfem ${NGS_LIB_TYPE}
         voxelcoefficientfunction.cpp
         tensorcoefficient.cpp tensorcoefficient.hpp)
         
-target_link_libraries(ngfem PUBLIC ngbla ngstd PRIVATE "$<BUILD_INTERFACE:netgen_python>")
+target_link_libraries(ngfem PUBLIC ngbla ngstd)
 install( TARGETS ngfem ${ngs_install_dir} )
 
 install( FILES

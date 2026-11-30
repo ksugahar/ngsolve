@@ -11,7 +11,7 @@ add_library( ngcomp ${NGS_LIB_TYPE}
         numberfespace.cpp irspace.cpp h1lumping.cpp bddc.cpp h1amg.cpp
         hypre_precond.cpp hdivdivfespace.cpp hdivdivsurfacespace.cpp hcurlcurlfespace.cpp
         Hddf.cpp tpfes.cpp hcurldivfespace.cpp HCTspace.cpp JKMspace.cpp fesconvert.cpp
-        python_comp.cpp python_comp_mesh.cpp read_ansys.cpp ../fem/python_fem.cpp vtkoutput.cpp
+        vtkoutput.cpp
         periodic.cpp discontinuous.cpp hidden.cpp reorderedfespace.cpp
         hypre_ams_precond.cpp facetsurffespace.cpp
         compressedfespace.cpp plateaufespace.cpp 
@@ -23,7 +23,7 @@ add_library( ngcomp ${NGS_LIB_TYPE}
 
 target_include_directories(ngcomp PRIVATE ${NETGEN_PYTHON_INCLUDE_DIRS} ${CMAKE_CURRENT_SOURCE_DIR}/../ngstd ${CMAKE_CURRENT_SOURCE_DIR}/../linalg)
 
-target_link_libraries (ngcomp PUBLIC ngfem ngla ngbla ngstd ${MPI_CXX_LIBRARIES} PRIVATE "$<BUILD_INTERFACE:netgen_python>" ${HYPRE_LIBRARIES})
+target_link_libraries (ngcomp PUBLIC ngfem ngla ngbla ngstd ${MPI_CXX_LIBRARIES} PRIVATE ${HYPRE_LIBRARIES})
 target_link_libraries(ngcomp ${LAPACK_CMAKE_LINK_INTERFACE} "$<BUILD_INTERFACE:ngs_lapack>")
 target_link_libraries(ngcomp PUBLIC netgen_lib)
 install( TARGETS ngcomp ${ngs_install_dir} )

@@ -4,43 +4,12 @@
 #include "scalarfe.hpp"
 #include <../ngstd/evalfunc.hpp>
 #include <algorithm>
-#ifdef NGS_PYTHON
-#include <core/python_ngcore.hpp> // for shallow archive
-#include "../ngstd/python_ngstd.hpp"
-#include "python_fem.hpp"
-#endif // NGS_PYTHON
-
 #include "coefficient_stdmath.hpp"
 
 
 namespace ngfem
 {
 
-#ifdef NGS_PYTHON
-  NGS_DLL_HEADER void ExportStdMathFunctions(py::module &m);
-  
-  void ExportStdMathFunctions(py::module &m)
-  {
-    ExportStdMathFunction_<GenericSin>(m, "sin", "Sine of argument in radians");
-    ExportStdMathFunction_<GenericCos>(m, "cos", "Cosine of argument in radians");
-    ExportStdMathFunction_<GenericTan>(m, "tan", "Tangent of argument in radians");
-    ExportStdMathFunction_<GenericSinh>(m, "sinh", "Hyperbolic sine of argument");
-    ExportStdMathFunction_<GenericCosh>(m, "cosh", "Hyperbolic cosine of argument");
-    ExportStdMathFunction_<GenericASinh>(m, "asinh", "Inverse hyperbolic sine of argument");
-    ExportStdMathFunction_<GenericACosh>(m, "acosh", "Inverse hyperbolic cosine of argument");
-    ExportStdMathFunction_<GenericExp>(m, "exp", "Exponential function");
-    ExportStdMathFunction_<GenericLog>(m, "log", "Logarithm function");
-    ExportStdMathFunction_<GenericATan>(m, "atan", "Inverse tangent in radians");
-    ExportStdMathFunction_<GenericACos>(m, "acos", "Inverse cosine in radians");
-    ExportStdMathFunction_<GenericASin>(m, "asin", "Inverse sine in radians");
-    ExportStdMathFunction_<GenericSqrt>(m, "sqrt", "Square root function");
-    ExportStdMathFunction_<GenericErf>(m, "erf", "Error function");
-    ExportStdMathFunction_<GenericFloor>(m, "floor", "Round to next lower integer");
-    ExportStdMathFunction_<GenericCeil>(m, "ceil", "Round to next greater integer");
-    // ExportStdMathFunction<GenericConj>(m, "Conj", "Conjugate imaginary part of complex number");
-    // ExportStdMathFunction<GenericIdentity>(m, " ", "Passes value through");
-  }
-#endif
   
 
   shared_ptr<CoefficientFunction>

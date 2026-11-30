@@ -4,13 +4,8 @@
 #include "basevector.hpp"
 #include "sparsecholesky.hpp"
 #include "sparsematrix.hpp"
-#include "../ngstd/python_ngstd.hpp"
 
 namespace ngla {
-
-#ifdef NGS_PYTHON
-  void ExportSparseFactorizationInterface(py::module &m);
-#endif // NGS_PYTHON
 
 struct MapInnerDofs {
   shared_ptr<BitArray> inner;

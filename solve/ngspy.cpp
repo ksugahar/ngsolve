@@ -13,13 +13,13 @@ void __declspec(dllimport) ExportNgla();
 void __declspec(dllimport) ExportNgcomp();
 void __declspec(dllimport) ExportNgsolve();
 */
-void NGS_DLL_HEADER ExportNgstd(py::module &m);
-void NGS_DLL_HEADER ExportNgbla(py::module &m);
-void NGS_DLL_HEADER ExportNgfem(py::module &m);
-void NGS_DLL_HEADER ExportNgsfmm(py::module &m);
-void NGS_DLL_HEADER ExportNgsbem(py::module &m);
-void NGS_DLL_HEADER ExportNgla(py::module &m);
-void NGS_DLL_HEADER ExportNgcomp(py::module &m);
+void ExportNgstd(py::module &m);
+void ExportNgbla(py::module &m);
+void ExportNgfem(py::module &m);
+void ExportNgsfmm(py::module &m);
+void ExportNgsbem(py::module &m);
+void ExportNgla(py::module &m);
+void ExportNgcomp(py::module &m);
 void ExportNgsolve(py::module &m);
 
 // char * libargv = (char*) { "libngs" };

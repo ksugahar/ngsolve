@@ -1,8 +1,12 @@
 include_directories(BEFORE ${CMAKE_CURRENT_SOURCE_DIR})
 
 add_library( ngsolve ${NGSOLVE_LIB_TYPE} ngsolve.cpp)
-target_include_directories(ngsolve PRIVATE ${NETGEN_PYTHON_INCLUDE_DIRS})
-target_link_libraries(ngsolve PUBLIC netgen_lib netgen_core_lib ngcomp ngfem ngsbem ngsfmm ngbla ngla ngstd PRIVATE "$<BUILD_INTERFACE:netgen_python>" )
+target_link_libraries(ngsolve PUBLIC netgen_lib netgen_core_lib ngcomp ngfem ngsbem ngsfmm ngbla ngla ngstd)
+if(NETGEN_USE_GUI AND NETGEN_USE_PYTHON)
+    target_compile_definitions(ngsolve PRIVATE NGS_EMBED_PYTHON)
+    target_include_directories(ngsolve PRIVATE ${NETGEN_PYTHON_INCLUDE_DIRS})
+    target_link_libraries(ngsolve PRIVATE "$<BUILD_INTERFACE:netgen_python>")
+endif()
 install( TARGETS ngsolve ${ngs_install_dir} )
 add_library(solve ALIAS ngsolve)
 
@@ -17,7 +21,18 @@ if (WIN32)
 endif(WIN32)
 
 if(NETGEN_USE_PYTHON)
-    add_library( ngslib SHARED ngspy.cpp python_solve.cpp )
+    add_library(ngslib SHARED
+        ngspy.cpp python_solve.cpp
+        ../basiclinalg/python_bla.cpp
+        ../bem/python_bem.cpp
+        ../comp/python_comp.cpp
+        ../comp/python_comp_mesh.cpp
+        ../comp/read_ansys.cpp
+        ../fem/python_fem.cpp
+        ../fmm/python_fmm.cpp
+        ../linalg/python_linalg.cpp
+        ../ngstd/python_ngstd.cpp
+    )
     target_include_directories(ngslib PRIVATE ${NETGEN_PYTHON_INCLUDE_DIRS})
 
     set_target_properties(ngslib PROPERTIES SUFFIX ".so")
@@ -26,6 +41,9 @@ if(NETGEN_USE_PYTHON)
     target_link_libraries(ngslib ${LAPACK_CMAKE_LINK_INTERFACE} "$<BUILD_INTERFACE:ngs_lapack>")
 
     target_link_libraries(ngslib PUBLIC ngsolve)
+    if(TARGET ngcore_python)
+        target_link_libraries(ngslib PRIVATE ngcore_python)
+    endif()
 
     if(WIN32)
         set_target_properties( ngslib PROPERTIES SUFFIX ".pyd" )

@@ -20,9 +20,6 @@
 #include <../ngstd/evalfunc.hpp>
 #include <algorithm>
 #include <sstream>
-#ifdef NGS_PYTHON
-#include <core/python_ngcore.hpp> // for shallow archive
-#endif // NGS_PYTHON
 
 
 #include "coefficient_matrix.hpp"

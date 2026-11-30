@@ -6,7 +6,7 @@ add_library(ngla ${NGS_LIB_TYPE}
         jacobi.cpp order.cpp sparsecholesky.cpp	     
         sparsematrix.cpp sparsematrix_dyn.cpp special_matrix.cpp superluinverse.cpp		     
         mumpsinverse.cpp elementbyelement.cpp arnoldi.cpp paralleldofs.cpp diagonalmatrix.cpp
-        python_linalg.cpp umfpackinverse.cpp
+        umfpackinverse.cpp
         ../parallel/parallelvvector.cpp ../parallel/parallel_matrices.cpp 
         sparsefactorization_interface.cpp devicevector.cpp device_sparsematrix.cpp device_blockgemv.cpp device_blockjacobi.cpp device_blockgs.cpp device_ebeconst.cpp device_ebe.cpp device_diagonalmatrix.cpp device_permutation.cpp device_sparsecholesky.cpp
 )
@@ -29,7 +29,7 @@ endif()
 
 target_link_libraries(ngla ${LAPACK_CMAKE_LINK_INTERFACE} "$<BUILD_INTERFACE:ngs_lapack>")
 
-target_link_libraries(ngla PUBLIC ngbla ngstd PRIVATE "$<BUILD_INTERFACE:netgen_python>"
+target_link_libraries(ngla PUBLIC ngbla ngstd PRIVATE
     ${MUMPS_LIBRARIES} ${MPI_Fortran_LIBRARIES} ${MPI_CXX_LIBRARIES})
 install( TARGETS ngla ${ngs_install_dir} )
 

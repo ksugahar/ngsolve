@@ -9,9 +9,6 @@
 #include "symbolicintegrator.hpp"
 #include <../ngstd/evalfunc.hpp>
 #include <algorithm>
-#ifdef NGS_PYTHON
-#include <core/python_ngcore.hpp> // for shallow archive
-#endif // NGS_PYTHON
 
 
 #include "coefficient_matrix.hpp"

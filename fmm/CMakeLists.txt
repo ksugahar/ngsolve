@@ -16,12 +16,12 @@ foreach(kernel rotatey shiftz transform p2m l2p m2l_fused)
 endforeach()
 
 add_library( ngsfmm ${NGS_LIB_TYPE}
-        mptools.cpp mptools_device.cpp fmmkernels.cpp fmmoperator.cpp python_fmm.cpp ${ngsfmm_gpu_code}
+        mptools.cpp mptools_device.cpp fmmkernels.cpp fmmoperator.cpp ${ngsfmm_gpu_code}
         )
 
 target_include_directories(ngsfmm PRIVATE ${NETGEN_PYTHON_INCLUDE_DIRS} ${CMAKE_CURRENT_SOURCE_DIR}/../ngstd ${CMAKE_CURRENT_SOURCE_DIR}/../linalg)
 
-target_link_libraries(ngsfmm PUBLIC ngla ngbla ngstd PRIVATE "$<BUILD_INTERFACE:netgen_python>")
+target_link_libraries(ngsfmm PUBLIC ngla ngbla ngstd)
 install( TARGETS ngsfmm ${ngs_install_dir} )
 
 install( FILES

@@ -5,7 +5,7 @@ add_library(ngbla ${NGS_LIB_TYPE}
         bandmatrix.cpp triangular.cpp calcinverse.cpp cholesky.cpp
         LUdecomposition.cpp householder.cpp svd.cpp
         eigensystem.cpp LapackGEP.cpp
-        python_bla.cpp ngblas.cpp ngblas32.cpp ngblasc.cpp timing_ngblas.cpp gemm_sme.cpp
+        ngblas.cpp ngblas32.cpp ngblasc.cpp timing_ngblas.cpp gemm_sme.cpp
         )
 
 target_include_directories(ngbla PUBLIC ${NGSOLVE_INCLUDE_DIRS})
@@ -13,7 +13,7 @@ target_compile_definitions(ngbla PUBLIC ${NGSOLVE_COMPILE_DEFINITIONS})
 target_compile_definitions(ngbla PRIVATE ${NGSOLVE_COMPILE_DEFINITIONS_PRIVATE})
 target_compile_options(ngbla PUBLIC ${NGSOLVE_COMPILE_OPTIONS})
 
-target_link_libraries(ngbla PUBLIC netgen_core_lib ${MPI_CXX_LIBRARIES} PRIVATE "$<BUILD_INTERFACE:netgen_python>")
+target_link_libraries(ngbla PUBLIC netgen_core_lib ${MPI_CXX_LIBRARIES})
 target_link_libraries(ngbla ${LAPACK_CMAKE_LINK_INTERFACE} "$<BUILD_INTERFACE:ngs_lapack>")
 if(LAPACK_ILP64)
   # Header templates (complex LapackInverse, ...) call LAPACK directly, so the

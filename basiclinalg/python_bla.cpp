@@ -1,3 +1,5 @@
+#undef NGS_EXPORTS
+
 #ifdef NGS_PYTHON
 #include <pybind11/numpy.h>
 #include <core/python_ngcore.hpp>
@@ -482,7 +484,7 @@ inline std::pair<size_t,size_t> PyFixedMatIndex (py::tuple i, size_t n)
   return { PyWrapIndex (i[0].cast<py::ssize_t>(), n, "row"), PyWrapIndex (i[1].cast<py::ssize_t>(), n, "column") };
 }
 
-void NGS_DLL_HEADER ExportNgbla(py::module & m) {
+void ExportNgbla(py::module & m) {
 
     ///////////////////////////////////////////////////////////////////////////////////////
     // Vector types

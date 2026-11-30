@@ -1,3 +1,5 @@
+#undef NGS_EXPORTS
+
 #ifdef NGS_PYTHON
 
 #include <regex>

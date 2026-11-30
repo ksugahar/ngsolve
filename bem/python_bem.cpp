@@ -1,3 +1,5 @@
+#undef NGS_EXPORTS
+
 #ifdef NGS_PYTHON
 #include <unordered_map>
 #include <variant>
@@ -189,7 +191,7 @@ py::dict FMMInfoToDict (const FMMOperatorInfo & info)
 }
 
 
-void NGS_DLL_HEADER ExportNgsbem(py::module &m)
+void ExportNgsbem(py::module &m)
 {
 
   // ****************************   Multipole stuff *********************************

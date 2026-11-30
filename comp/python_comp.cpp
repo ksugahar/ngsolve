@@ -1,3 +1,5 @@
+#undef NGS_EXPORTS
+
 #ifdef NGS_PYTHON
 #include <regex>
 
@@ -339,7 +341,7 @@ namespace
   };
 }
 
-void NGS_DLL_HEADER ExportNgcomp(py::module &m)
+void ExportNgcomp(py::module &m)
 {
 
   ExportNgcompMesh(m);

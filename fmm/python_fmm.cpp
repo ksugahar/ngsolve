@@ -1,3 +1,5 @@
+#undef NGS_EXPORTS
+
 #ifdef NGS_PYTHON
 
 #include <python_ngstd.hpp>
@@ -413,7 +415,7 @@ AddCurrent or Calc().
 
 
 
-void NGS_DLL_HEADER ExportNgsfmm(py::module & m)
+void ExportNgsfmm(py::module & m)
 {
   py::class_<SphericalHarmonics<Complex>> (m, "Sphericalharmonics")
     .def_property_readonly("order", [](SphericalHarmonics<Complex>& self) { return self.Order(); })

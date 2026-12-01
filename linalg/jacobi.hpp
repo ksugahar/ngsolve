@@ -45,7 +45,7 @@ namespace ngla
   };
 
 
-  class SymmetricGaussSeidelPrecond : virtual public BaseMatrix
+  class NGS_DLL_HEADER SymmetricGaussSeidelPrecond : virtual public BaseMatrix
   {
     shared_ptr<BaseJacobiPrecond> jac;
   public:

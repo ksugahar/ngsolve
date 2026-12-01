@@ -42,7 +42,7 @@ namespace ngfem
             LocalHeap & lh) const;            
   };
 
-  class TensorProductFacetBilinearFormIntegrator : public SymbolicFacetBilinearFormIntegrator
+  class NGS_DLL_HEADER TensorProductFacetBilinearFormIntegrator : public SymbolicFacetBilinearFormIntegrator
   {
   public:
     TensorProductFacetBilinearFormIntegrator (shared_ptr<CoefficientFunction> acf, VorB avb, bool aelement_boundary) : SymbolicFacetBilinearFormIntegrator(acf, avb, aelement_boundary)

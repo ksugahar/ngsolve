@@ -916,7 +916,7 @@ public:
                            LocalHeap & lh) const;
   };
 
-  class SymbolicEnergy : public BilinearFormIntegrator
+  class NGS_DLL_HEADER SymbolicEnergy : public BilinearFormIntegrator
   {
   protected:
     shared_ptr<CoefficientFunction> cf;

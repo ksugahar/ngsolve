@@ -174,7 +174,7 @@ namespace ngcomp
   /**
      Local (Block-Jacobi or Block-Gauss-Seidel) preconditioner
   */
-  class LocalPreconditioner : public Preconditioner
+  class NGS_DLL_HEADER LocalPreconditioner : public Preconditioner
   {
   protected:
     ///

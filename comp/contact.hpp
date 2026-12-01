@@ -223,7 +223,7 @@ namespace ngcomp
   };
 
 
-  class ContactBoundary : public std::enable_shared_from_this<ContactBoundary>,
+  class NGS_DLL_HEADER ContactBoundary : public std::enable_shared_from_this<ContactBoundary>,
                           netgen::UserVisualizationObject
   {
     shared_ptr<GapFunction> gap;
@@ -298,7 +298,7 @@ namespace ngcomp
   };
 
   
-  class ContactIntegrator2 : public SpecialElementList
+  class NGS_DLL_HEADER ContactIntegrator2 : public SpecialElementList
   {
     shared_ptr<ContactBoundary> cb;   // created as soon as the mesh is known
     std::variant<Region,string> primary, secondary;

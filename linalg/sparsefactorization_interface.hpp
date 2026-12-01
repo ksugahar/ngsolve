@@ -195,7 +195,7 @@ struct MapInnerDofs {
 bool IsMatrixSymmetric(shared_ptr<const BaseSparseMatrix> mat, double tol = 0);
 shared_ptr<BaseSparseMatrix> ExtractTri(shared_ptr<const BaseSparseMatrix> mat, bool lower=true);
 
-class SparseFactorizationInterface : public SparseFactorization {
+class NGS_DLL_HEADER SparseFactorizationInterface : public SparseFactorization {
 protected:
   shared_ptr<const BaseSparseMatrix> inner_mat;
   shared_ptr<BaseVector> inner_rhs, inner_solution;

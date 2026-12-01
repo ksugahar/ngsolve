@@ -1079,8 +1079,8 @@ namespace ngbla
 				double * pb, size_t db,
 				const BitArray & ba) NETGEN_NOEXCEPT;
 
-  extern string GetTimingHelpString();
-  extern list<tuple<string,double>> Timing (int what, size_t n, size_t m, size_t k,
+  extern NGS_DLL_HEADER string GetTimingHelpString();
+  extern NGS_DLL_HEADER list<tuple<string,double>> Timing (int what, size_t n, size_t m, size_t k,
                                             bool lapack, bool doubleprec, size_t maxits);
 }
 

@@ -368,7 +368,7 @@ namespace ngfem
     INLINE double GetWeight() const { return measure * ip.Weight(); }
 
     NGS_DLL_HEADER FlatVector<> GetPoint() const;
-    FlatMatrix<> GetJacobian() const;
+    NGS_DLL_HEADER FlatMatrix<> GetJacobian() const;
 
     // implemented in elementtransformation.hpp
     INLINE int DimElement() const; // { return eltrans->ElementDim(); }

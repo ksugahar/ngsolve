@@ -907,7 +907,7 @@ namespace ngla
   // ....
   shared_ptr<BaseMatrix> ComposeOperators (shared_ptr<BaseMatrix> a,
                                            shared_ptr<BaseMatrix> b);
-  shared_ptr<BaseMatrix> AddOperators (shared_ptr<BaseMatrix> a,
+  NGS_DLL_HEADER shared_ptr<BaseMatrix> AddOperators (shared_ptr<BaseMatrix> a,
                                        shared_ptr<BaseMatrix> b,
                                        double faca, double facb);
 

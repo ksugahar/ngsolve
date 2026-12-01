@@ -16,7 +16,8 @@ if(WIN32)
   remove_definitions(-DNGS_EXPORTS)
 endif()
 
-# host compiler only: the kernels are compiled at run time by nvrtc
+# Keep NVRTC support for dynamically generated kernels. The FEM device code is compiled ahead of time.
+enable_language(CUDA)
 find_package(CUDAToolkit REQUIRED)
 
 include_directories(BEFORE ${CMAKE_CURRENT_SOURCE_DIR})
@@ -24,9 +25,11 @@ include_directories(BEFORE ${CMAKE_CURRENT_SOURCE_DIR})
 add_library(${lib_name} SHARED
     cuda_linalg.cpp cuda_ngstd.cpp cuda_ngbla.hpp
     cuda_device.cpp
+    fem/fem_cuda.cu
 )
 
-target_link_libraries(${lib_name} PUBLIC CUDA::cudart CUDA::nvrtc CUDA::cuda_driver ngsolve $<BUILD_INTERFACE:netgen_python>)
+target_compile_features(${lib_name} PRIVATE cuda_std_17)
+target_link_libraries(${lib_name} PUBLIC CUDA::cudart CUDA::nvrtc CUDA::cuda_driver ngsolve PRIVATE CUDA::cublas)
 
 # optional sparse Cholesky through NVIDIA cuDSS: headers only at build time,
 # the library is loaded at run time from an absolute path (no link dependency)
@@ -49,7 +52,11 @@ endif()
 if(NETGEN_USE_PYTHON)
     find_package(Python3 COMPONENTS Interpreter Development)
     Python3_add_library(_ngscuda python_ngscuda.cpp)
-    target_link_libraries(_ngscuda PUBLIC ${lib_name})
+    target_link_libraries(_ngscuda PUBLIC ${lib_name} PRIVATE $<BUILD_INTERFACE:netgen_python>)
+    Python3_add_library(_fem_cuda fem/fem_python.cpp)
+    target_link_libraries(_fem_cuda PRIVATE ${lib_name} $<BUILD_INTERFACE:netgen_python>)
+    set_target_properties(_fem_cuda PROPERTIES INSTALL_RPATH "${NETGEN_RPATH_TOKEN}/../${NETGEN_PYTHON_RPATH}")
+    install(TARGETS _fem_cuda DESTINATION ${NGSOLVE_INSTALL_DIR_PYTHON}/ngsolve COMPONENT ngsolve)
     set_target_properties(_ngscuda PROPERTIES INSTALL_RPATH "${NETGEN_RPATH_TOKEN}/../${NETGEN_PYTHON_RPATH}")
     install(TARGETS _ngscuda DESTINATION ${NGSOLVE_INSTALL_DIR_PYTHON}/ngsolve COMPONENT ngsolve)
 endif(NETGEN_USE_PYTHON)
@@ -65,3 +72,5 @@ install( FILES
         COMPONENT ngsolve_devel
 )
 
+
+install(FILES fem/fem_api.hpp DESTINATION ${NGSOLVE_INSTALL_DIR_INCLUDE}/fem COMPONENT ngsolve_devel)

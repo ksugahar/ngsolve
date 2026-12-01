@@ -19,6 +19,8 @@ def preload_cuda_libs():
             ("nvidia.cuda_runtime", "bin/cudart64_12.dll"),
             ("nvidia.cuda_nvrtc", "bin/nvrtc-builtins64_128.dll"),
             ("nvidia.cuda_nvrtc", "bin/nvrtc64_120_0.dll"),
+            ("nvidia.cublas", "bin/cublasLt64_12.dll"),
+            ("nvidia.cublas", "bin/cublas64_12.dll"),
         ]
     else:
         libs = [
@@ -27,6 +29,8 @@ def preload_cuda_libs():
             # _ngscuda and libngscudalib link libnvrtc.so.12; nvrtc loads its builtins by name
             ("nvidia.cuda_nvrtc", "lib/libnvrtc-builtins.so.12.8"),
             ("nvidia.cuda_nvrtc", "lib/libnvrtc.so.12"),
+            ("nvidia.cublas", "lib/libcublasLt.so.12"),
+            ("nvidia.cublas", "lib/libcublas.so.12"),
         ]
 
     for pkg, rel in libs:
@@ -42,10 +46,12 @@ if _config.is_python_package:
     preload_cuda_libs()
 
 from ngsolve._ngscuda import *
+from ngsolve import _fem_cuda as _device_fem
+DeviceFEMSystem = _device_fem.System
 
 
 # cuDSS (optional, USE_CUDSS builds): loaded on request from the pinned pip packages
-# by absolute path, with its cuBLAS first; ngscuda itself does not depend on it
+# by absolute path, with its cuBLAS dependencies loaded first
 _CUDSS_VERSION = (0, 8, 0)
 
 def LoadCuDSS():

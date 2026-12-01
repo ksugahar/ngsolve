@@ -820,8 +820,8 @@ namespace ngbla
                 integer & ipiv, integer & info);
 
   extern "C"
-  void dgetrs_ (char & trans, integer & n, integer & nrhs, 
-                double & a, integer & lda, integer & ipiv, 
+  void dgetrs_ (char & trans, integer & n, integer & nrhs,
+                double & a, integer & lda, integer & ipiv,
                 double & b, integer & ldb, integer & info);
 
 
@@ -831,7 +831,7 @@ namespace ngbla
                 integer & info);
 
   extern "C"
-  void dpotrs_ (char & uplo, integer & n, integer & nrhs, 
+  void dpotrs_ (char & uplo, integer & n, integer & nrhs,
                 double & a, integer & lda,
                 double & b, integer & ldb, integer & info);
   */
@@ -1007,8 +1007,8 @@ namespace ngbla
 
   extern "C"
   void zgetrs_ (char & trans, integer & m, integer & nrhs, double & a, integer & lda,
-                integer & ipiv, 
-                double & b, integer & ldb, 
+                integer & ipiv,
+                double & b, integer & ldb,
                 integer & info);
   */
 
@@ -1071,11 +1071,11 @@ namespace ngbla
   /*
   extern "C"
   void dsyev_(char & jobz, char & uplo, integer & n , double & A , integer & lda, double & w,
-              double & work, integer & lwork, integer & info); 
+              double & work, integer & lwork, integer & info);
 
   extern "C"
-  void zgeev_( char *jobvl, char *jobvr, integer *n, std::complex<double> *A, integer * lda, std::complex<double>* lami, 
-               std::complex<double> * vl, integer * nvl, std::complex<double> * vr, integer * nvr, 
+  void zgeev_( char *jobvl, char *jobvr, integer *n, std::complex<double> *A, integer * lda, std::complex<double>* lami,
+               std::complex<double> * vl, integer * nvl, std::complex<double> * vr, integer * nvr,
                std::complex<double> * work, integer * lwork, double * rwork, integer * info);
   */
 
@@ -1249,7 +1249,7 @@ namespace ngbla
   // Solve complex generalized eigenvalue problem (QZ) 
   /*
   extern "C"
-  void zggev_(char *jobvl,char* jobvr,integer* N,std::complex<double>* A, integer* lda,std::complex<double>* B, integer* ldb, std::complex<double>* alpha, std::complex<double>* beta, std::complex<double>* vl, integer* ldvl, std::complex<double>* vr, integer* ldvr, std::complex<double>* work, integer* lwork, double* rwork, integer* info); 
+  void zggev_(char *jobvl,char* jobvr,integer* N,std::complex<double>* A, integer* lda,std::complex<double>* B, integer* ldb, std::complex<double>* alpha, std::complex<double>* beta, std::complex<double>* vl, integer* ldvl, std::complex<double>* vr, integer* ldvr, std::complex<double>* work, integer* lwork, double* rwork, integer* info);
   */
 
 
@@ -1386,8 +1386,8 @@ namespace ngbla
 
   /*
   extern "C"
-  void dsygv_(integer & itype, char & jobzm, char & uplo , integer & n1, double & A , integer & n, 
-              double & B, integer  & nb, double & lami, double & work, integer & lwork, integer & info); 
+  void dsygv_(integer & itype, char & jobzm, char & uplo , integer & n1, double & A , integer & n,
+              double & B, integer  & nb, double & lami, double & work, integer & lwork, integer & info);
   */
 
   inline void LapackEigenValuesSymmetric (ngbla::FlatMatrix<double> a,

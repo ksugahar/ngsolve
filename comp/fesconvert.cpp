@@ -1,4 +1,5 @@
 #include "fespace.hpp"
+#include "fesconvert.hpp"
 #include <parallelngs.hpp>
 #include <elementbyelement.hpp>
 #include <diagonalmatrix.hpp>

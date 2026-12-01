@@ -76,6 +76,8 @@ $env:PATH = "$Job\venv\Scripts;$env:PATH"
 # the build wheels (netgen-occt-devel, mkl-devel) install their CMake packages into the venv
 $env:CMAKE_PREFIX_PATH = "$Job/venv".Replace('\','/')
 Step "tools" { & $py -m pip install -q build delvewheel "scikit-build-core>=0.11" pybind11-stubgen cmake==3.31.10 ninja==1.13.2 numpy "mkl==$MklVersion" "mkl-devel==$MklVersion" }
+$ninja = (Get-Item -LiteralPath "$Job/venv/Scripts/ninja.exe").FullName.Replace('\','/')
+$ninjaArg = "-Ccmake.define.CMAKE_MAKE_PROGRAM=$ninja"
 $Dist = "$Job\dist"
 New-Item -ItemType Directory -Force -Path $Dist, $Wh | Out-Null
 
@@ -83,7 +85,7 @@ New-Item -ItemType Directory -Force -Path $Dist, $Wh | Out-Null
 Push-Location $Netgen
 try {
   Step "netgen requires" { & $py tests\utils.py --install-build-requires }
-  if (-not $NetgenWheel) { Step "netgen wheel" { & $py -m build --wheel --no-isolation --outdir $Dist "-Cbuild-dir=$Job/b-netgen" "-Ccmake.define.USE_GUI=OFF" "-Ccmake.define.USE_CCACHE=OFF" "-Ccmake.define.RADIA_SPLIT_PYTHON=ON" . } }
+  if (-not $NetgenWheel) { Step "netgen wheel" { & $py -m build --wheel --no-isolation --outdir $Dist $ninjaArg "-Cbuild-dir=$Job/b-netgen" "-Ccmake.define.USE_GUI=OFF" "-Ccmake.define.USE_CCACHE=OFF" "-Ccmake.define.RADIA_SPLIT_PYTHON=ON" . } }
 } finally { Pop-Location }
 $ngWheel = @(Get-ChildItem "$Dist\netgen_mesher_radia-*.whl")
 if (-not $NetgenWheel -and $ngWheel.Count -ne 1) { throw "expected one netgen wheel in $Dist, found $($ngWheel.Count)" }
@@ -143,7 +145,7 @@ if ($Cuda) {
 }
 Push-Location $NGSolve
 try {
-  Step "ngsolve wheel" { & $py -m build --wheel --no-isolation --outdir $Dist "-Cbuild-dir=$Job/b-ngsolve" "-Ccmake.define.USE_CCACHE=OFF" "-Ccmake.define.USE_MKL=ON" "-Ccmake.define.MKL_INTERFACE=lp64" "-Ccmake.define.MKL_ROOT=$mklRoot" "-Ccmake.define.Python3_EXECUTABLE=$($py.Replace('\','/'))" @cudaArgs . }
+  Step "ngsolve wheel" { & $py -m build --wheel --no-isolation --outdir $Dist $ninjaArg "-Cbuild-dir=$Job/b-ngsolve" "-Ccmake.define.USE_CCACHE=OFF" "-Ccmake.define.USE_MKL=ON" "-Ccmake.define.MKL_INTERFACE=lp64" "-Ccmake.define.MKL_ROOT=$mklRoot" "-Ccmake.define.Python3_EXECUTABLE=$($py.Replace('\','/'))" @cudaArgs . }
 } finally { Pop-Location }
 $ngsWheel = @(Get-ChildItem "$Dist\ngsolve_radia-*.whl")
 if ($ngsWheel.Count -ne 1) { throw "expected one ngsolve_radia wheel in $Dist, found $($ngsWheel.Count)" }

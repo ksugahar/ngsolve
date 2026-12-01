@@ -185,7 +185,7 @@ namespace ngs_gpu
     bool Known() const { return kind != Unknown && size != 0; }
     bool operator== (const ArgType & t2) const { return kind == t2.kind && size == t2.size; }
     bool operator!= (const ArgType & t2) const { return !(*this == t2); }
-    NGS_DLL_HEADER string ToString() const;    // "float32", "int64", "complex64", "8 bytes", "?"
+    NGS_GPU_API string ToString() const;    // "float32", "int64", "complex64", "8 bytes", "?"
   };
 
 

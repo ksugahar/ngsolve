@@ -10,6 +10,7 @@ env:
   MKL_THREADING_LAYER: SEQUENTIAL
   OMP_NUM_THREADS: '1'
   MKL_NUM_THREADS: '1'
+  OPENBLAS_NUM_THREADS: '1'
   VSLANG: '1033'
 
 permissions:
@@ -22,7 +23,7 @@ concurrency:
 jobs:
   cpu:
     runs-on: [self-hosted, Windows, X64, fork-a100]
-    timeout-minutes: 90
+    timeout-minutes: 110
     defaults:
       run:
         shell: pwsh
@@ -45,12 +46,25 @@ jobs:
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
           $python = "$out/Scripts/python.exe"
           $wheels = @(Get-ChildItem "$env:JOB_ROOT/wheels/wheelhouse/*.whl")
-          & $python -I -m pip install @($wheels.FullName) pytest
+          & $python -I -m pip install @($wheels.FullName) pytest==9.2.0 scipy==1.18.1 numpy==2.5.5 mkl==2026.2.1
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
           & $python -I -m pip check
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
           & $python -I -m pytest -q -p no:cacheprovider external_dependencies/netgen/tests/pytest/test_curved_prism.py external_dependencies/netgen/tests/pytest/test_curved_pyramid.py
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
+      - name: Compare broad CPU suite with stock upstream
+        timeout-minutes: 60
+        working-directory: tests/pytest
+        run: |
+          $out = "$env:JOB_ROOT/cpu-check"
+          & "$out/Scripts/python.exe" -I -B -u -X faulthandler ../../tools/radia_fork/check-windows-upstream.py $out
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: always()
+        with:
+          name: upstream-comparison-${{ github.sha }}-${{ github.run_attempt }}
+          path: ${{ env.JOB_ROOT }}/cpu-check/upstream-comparison.json
+          if-no-files-found: ignore
       - name: Stage Netgen wheel for CUDA
         run: |
           $out = New-Item -ItemType Directory "$env:JOB_ROOT/netgen"

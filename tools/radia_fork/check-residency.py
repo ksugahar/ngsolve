@@ -19,24 +19,39 @@ analysis_kernels = {
     "adjncy_ker", "radix_sort_ker", "supernode_dependant_ker",
     "define_superpanel_ker", "offsets_par_ker", "supernode_map_ker",
 }
-numeric_starts = []
+solver_intervals = []
 analysis_intervals = []
 with closing(sqlite3.connect(args.trace.resolve().as_uri() + "?mode=ro", uri=True)) as db:
     kernels = db.execute("""
-        SELECT k.start, s.value FROM CUPTI_ACTIVITY_KIND_KERNEL k
+        SELECT k.start, k.end, s.value FROM CUPTI_ACTIVITY_KIND_KERNEL k
         JOIN StringIds s ON s.id=k.shortName
-        WHERE s.value IN ('xadj_ker','copy_matrix_ker') ORDER BY k.start
+        WHERE s.value IN ('xadj_ker','copy_matrix_ker','perm_ker','k_axpy') ORDER BY k.start
     """).fetchall()
-    pending = None
-    for start, name in kernels:
+    pending = numeric = final_permutation = None
+    for start, end, name in kernels:
         if name == "xadj_ker" and pending is None:
             pending = start
-        if name == "copy_matrix_ker":
-            numeric_starts.append(start)
-            if pending is not None:
-                analysis_intervals.append((pending, start))
-                pending = None
-    assert len(analysis_intervals) == 4, analysis_intervals
+        elif name == "copy_matrix_ker" and pending is not None:
+            numeric = start
+            analysis_intervals.append((pending, start))
+        elif name == "perm_ker" and numeric is not None:
+            final_permutation = end
+        elif name == "k_axpy" and final_permutation is not None:
+            solver_intervals.append((pending, numeric, final_permutation))
+            pending = numeric = final_permutation = None
+    assert len(analysis_intervals) == len(solver_intervals) == 4, solver_intervals
+    analysis_h2d_bytes = 0
+    for (lo, num, hi), case in zip(solver_intervals, (cases[name] for name in ("H1", "HCurl", "HDiv", "H1-1M")), strict=True):
+        copies_in_analysis = sorted(size for (size,) in db.execute("""
+            SELECT bytes FROM CUPTI_ACTIVITY_KIND_MEMCPY WHERE copyKind=1
+            AND start>=? AND end<=? AND bytes>16
+        """, (lo, num)))
+        assert copies_in_analysis == sorted([8192, 4*case["ndof"], 4*case["ndof"]]), copies_in_analysis
+        analysis_h2d_bytes += sum(copies_in_analysis)
+        assert not db.execute("""
+            SELECT 1 FROM CUPTI_ACTIVITY_KIND_MEMCPY WHERE copyKind=1
+            AND start>=? AND end<=? AND bytes>16 LIMIT 1
+        """, (num, hi)).fetchone(), "Bulk host-to-device copy after numeric staging"
     copies = db.execute("""
         SELECT start, end, bytes FROM CUPTI_ACTIVITY_KIND_MEMCPY
         WHERE copyKind=2 AND bytes>16 ORDER BY start
@@ -68,6 +83,7 @@ with closing(sqlite3.connect(args.trace.resolve().as_uri() + "?mode=ro", uri=Tru
     assert structure_bytes > 0
 args.output.write_text(json.dumps({
     "passed": True, "vendor_analysis_structure_d2h_bytes": structure_bytes,
-    "vendor_bulk_control_d2h_bytes": control_bytes, "application_matrix_transfers": 0,
+    "vendor_bulk_control_d2h_bytes": control_bytes, "vendor_analysis_metadata_h2d_bytes": analysis_h2d_bytes,
+    "application_matrix_transfers": 0,
     "method": "Trace intervals, kernel attribution and application vector ledger",
 }, indent=2) + "\n", encoding="utf-8")

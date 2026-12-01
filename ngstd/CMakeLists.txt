@@ -7,8 +7,9 @@ add_custom_command(
                 -DINPUT=${CMAKE_CURRENT_SOURCE_DIR}/tinybla.h
                 -DOUTPUT=${CMAKE_CURRENT_BINARY_DIR}/tinybla_code.cpp
                 -DSYMBOL=code_tinybla
+                -DHEADER=${CMAKE_CURRENT_SOURCE_DIR}/tinybla.hpp
                 -P ${CMAKE_CURRENT_SOURCE_DIR}/embed_source.cmake
-        DEPENDS tinybla.h embed_source.cmake
+        DEPENDS tinybla.h tinybla.hpp embed_source.cmake
         COMMENT "Embedding tinybla.h"
         )
 add_custom_command(

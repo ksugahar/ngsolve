@@ -1075,11 +1075,11 @@ namespace ngcomp
       return *this * Region(mesh, vb, pattern);
     }
 
-    bool operator==(const Region& other) const;
-    size_t Hash() const;
+    NGS_DLL_HEADER bool operator==(const Region& other) const;
+    NGS_DLL_HEADER size_t Hash() const;
 
     // Get adjacent regions of codim other_vb
-    Region GetNeighbours(VorB other_vb);
+    NGS_DLL_HEADER Region GetNeighbours(VorB other_vb);
     Region GetBoundaries() { return GetNeighbours(VorB(int(vb)+1)); }
     bool HasMesh() { return mesh != nullptr; }
     auto GetElements() const

@@ -37,7 +37,7 @@
 
 namespace ngfem
 {
-  SymbolTable<double> * constant_table_for_FEM = NULL;
+  NGS_DLL_HEADER SymbolTable<double> * constant_table_for_FEM = nullptr;
   SymbolTable<double> & GetConstantTable () { return *constant_table_for_FEM; }
 
   Complex alpha(0,1);

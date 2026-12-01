@@ -15,7 +15,7 @@
 
 namespace ngfem
 {
-  bool symbolic_integrator_uses_diff = false;
+  NGS_DLL_HEADER bool symbolic_integrator_uses_diff = false;
   
   ProxyFunction ::
   ProxyFunction (shared_ptr<ngcomp::FESpace> afes,

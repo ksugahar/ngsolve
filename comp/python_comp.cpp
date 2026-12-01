@@ -67,13 +67,13 @@ typedef GridFunction GF;
 
 namespace ngcomp
 {
-  void PatchwiseSolve (shared_ptr<SumOfIntegrals> bf,
+  NGS_DLL_HEADER void PatchwiseSolve (shared_ptr<SumOfIntegrals> bf,
                        shared_ptr<SumOfIntegrals> lf,
                        shared_ptr<GridFunction> gf,
                        LocalHeap & lh);
 
 
-  shared_ptr<BaseMatrix>
+  NGS_DLL_HEADER shared_ptr<BaseMatrix>
   CreateMatrixFreeOperator (shared_ptr<FESpace> source_fes,
                             shared_ptr<FESpace> target_fes,
                             std::function<tuple<Matrix<>,Array<int>,Array<int>>(ElementId)> creator,
@@ -93,7 +93,7 @@ namespace ngcomp
 
 namespace ngfem
 {
-  extern bool symbolic_integrator_uses_diff;
+  extern NGS_DLL_HEADER bool symbolic_integrator_uses_diff;
 }
 
 

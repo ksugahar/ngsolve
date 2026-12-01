@@ -19,7 +19,7 @@ namespace ngcomp
   // ****************** free-standing function for an operator *********************
   // *******************************************************************************
   
-  shared_ptr<BaseMatrix> CreateMatrixFreeOperator (shared_ptr<FESpace> source_fes,
+  NGS_DLL_HEADER shared_ptr<BaseMatrix> CreateMatrixFreeOperator (shared_ptr<FESpace> source_fes,
                                                    shared_ptr<FESpace> target_fes,
                                                    std::function<tuple<Matrix<>,Array<int>,Array<int>>(ElementId)> creator,
                                                    LocalHeap & lh)

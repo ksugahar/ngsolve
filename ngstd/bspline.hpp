@@ -53,7 +53,7 @@ namespace ngstd
     friend ostream & operator<< (ostream & ost, const BSpline & sp);
   };
 
-  extern ostream & operator<< (ostream & ost, const BSpline & sp);
+  extern NGS_DLL_HEADER ostream & operator<< (ostream & ost, const BSpline & sp);
 
   class BSpline2D
   {
@@ -109,7 +109,7 @@ namespace ngstd
 
     friend ostream & operator<< (ostream & ost, const BSpline2D & sp);
   };
-  extern ostream & operator<< (ostream & ost, const BSpline2D & sp);
+  extern NGS_DLL_HEADER ostream & operator<< (ostream & ost, const BSpline2D & sp);
 
 }
 

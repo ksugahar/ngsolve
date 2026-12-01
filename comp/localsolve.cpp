@@ -62,7 +62,7 @@ namespace ngcomp
   };
 
   
-  void PatchwiseSolve (shared_ptr<SumOfIntegrals> bf,
+  NGS_DLL_HEADER void PatchwiseSolve (shared_ptr<SumOfIntegrals> bf,
                        shared_ptr<SumOfIntegrals> lf,
                        shared_ptr<GridFunction> gf,
                        LocalHeap & clh)

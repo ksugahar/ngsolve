@@ -122,7 +122,7 @@ static Array<int> PyReshapeDims (const CoefficientFunction & cf, py::tuple tup)
 
 namespace ngfem
 {
-  extern SymbolTable<double> * constant_table_for_FEM;
+  extern NGS_DLL_HEADER SymbolTable<double> * constant_table_for_FEM;
   SymbolTable<double> pmlpar;
 
   static void ExportStdMathFunctions(py::module &m)

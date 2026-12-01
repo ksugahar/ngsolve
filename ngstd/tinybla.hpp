@@ -8,10 +8,11 @@
 /* Date:   3. Aug. 2026                                              */
 /*********************************************************************/
 
+#include "../include/ngs_stdcpp_include.hpp"
 #include <string>
 
 // the tinybla kernel source (tinybla.h in the source tree),
 // embedded at build time by embed_source.cmake
-extern const std::string code_tinybla;
+extern NGS_DLL_HEADER const std::string code_tinybla;
 
 #endif

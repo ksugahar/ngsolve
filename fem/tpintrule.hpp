@@ -186,7 +186,7 @@ namespace ngfem
     
   };
 
-  class ProlongateCoefficientFunction : public CoefficientFunction
+  class NGS_DLL_HEADER ProlongateCoefficientFunction : public CoefficientFunction
   {
   private:
     shared_ptr<CoefficientFunction> coef;

@@ -6,7 +6,7 @@
 namespace ngfem
 {
   template<typename SCAL>
-  class VoxelCoefficientFunction : public CoefficientFunctionNoDerivative
+  class NGS_DLL_HEADER VoxelCoefficientFunction : public CoefficientFunctionNoDerivative
   {
     Array<double> start, end;
     Array<size_t> dim_vals;

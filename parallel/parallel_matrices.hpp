@@ -134,7 +134,7 @@ namespace ngla
 
 
 
-  class CumulationOperator : public BaseMatrix
+  class NGS_DLL_HEADER CumulationOperator : public BaseMatrix
   {
     shared_ptr<ParallelDofs> pardofs;
     

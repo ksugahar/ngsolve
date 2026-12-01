@@ -139,7 +139,7 @@ namespace ngcomp
   };
 
   template <int D>
-  class VTKOutput : public BaseVTKOutput
+  class NGS_DLL_HEADER VTKOutput : public BaseVTKOutput
   {
   protected:
     shared_ptr<MeshAccess> ma = nullptr;

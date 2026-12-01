@@ -432,16 +432,16 @@ namespace ngla {
 
 
 
-  shared_ptr<MultiVectorExpr> operator+ (shared_ptr<MultiVectorExpr> e1,
+  NGS_DLL_HEADER shared_ptr<MultiVectorExpr> operator+ (shared_ptr<MultiVectorExpr> e1,
                                          shared_ptr<MultiVectorExpr> e2);
-  shared_ptr<MultiVectorExpr> operator- (shared_ptr<MultiVectorExpr> e1);
+  NGS_DLL_HEADER shared_ptr<MultiVectorExpr> operator- (shared_ptr<MultiVectorExpr> e1);
 
-  shared_ptr<MultiVectorExpr> operator- (shared_ptr<MultiVectorExpr> e1,
+  NGS_DLL_HEADER shared_ptr<MultiVectorExpr> operator- (shared_ptr<MultiVectorExpr> e1,
                                          shared_ptr<MultiVectorExpr> e2);
                                          
-  shared_ptr<MultiVectorExpr> operator* (double s, shared_ptr<MultiVectorExpr> e1);
+  NGS_DLL_HEADER shared_ptr<MultiVectorExpr> operator* (double s, shared_ptr<MultiVectorExpr> e1);
   
-  shared_ptr<MultiVectorExpr> operator* (Complex s, shared_ptr<MultiVectorExpr> e1);
+  NGS_DLL_HEADER shared_ptr<MultiVectorExpr> operator* (Complex s, shared_ptr<MultiVectorExpr> e1);
   
 }
 #endif

@@ -384,8 +384,8 @@ namespace ngla
     return dmat;
   }
 
-  template Matrix<double> BaseMatrix :: ToDense<double>() const;
-  template Matrix<Complex> BaseMatrix :: ToDense<Complex>() const;
+  template NGS_DLL_HEADER Matrix<double> BaseMatrix :: ToDense<double>() const;
+  template NGS_DLL_HEADER Matrix<Complex> BaseMatrix :: ToDense<Complex>() const;
 
 
   shared_ptr<BaseSparseMatrix> BaseMatrix::CreateSparseMatrix() const

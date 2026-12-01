@@ -1,5 +1,6 @@
 #include <ngstd.hpp>
 #include <cuda_runtime_api.h>
+#include <memory>
 #include <mutex>
 #include <sstream>
 #include "cudss_cholesky.hpp"
@@ -108,7 +109,7 @@ namespace ngla
           throw Exception ("cuDSS is already loaded from " + api->path + ", not " + path);
         return api->report;
       }
-    auto a = make_unique<CuDSSApi>();
+    auto a = std::make_unique<CuDSSApi>();
     a->path = path;
     std::ostringstream rep;
 #ifdef _WIN32
@@ -152,7 +153,7 @@ namespace ngla
     CUDSS_SYM(DataCreate, cudssDataCreate); CUDSS_SYM(DataDestroy, cudssDataDestroy);
     CUDSS_SYM(DataGet, cudssDataGet); CUDSS_SYM(Execute, cudssExecute);
     CUDSS_SYM(MatrixCreateCsr, cudssMatrixCreateCsr); CUDSS_SYM(MatrixCreateDn, cudssMatrixCreateDn);
-    CUDSS_SYM(MatrixDestroy, cudssMatrixDestroy); CUDSS_SYM(MatrixSetValues, cudssMatrixSetValues);
+    CUDSS_SYM(MatrixDestroy, cudssMatrixDestroy);
     CUDSS_SYM(GetProperty, cudssGetProperty);
 #undef CUDSS_SYM
     int v[3];

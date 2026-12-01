@@ -1,0 +1,119 @@
+name: NGSolve fork Windows qualification
+
+on:
+  push:
+    branches: [radia/v6.2.2608]
+  workflow_dispatch:
+
+env:
+  MKL_INTERFACE_LAYER: LP64
+  MKL_THREADING_LAYER: SEQUENTIAL
+  OMP_NUM_THREADS: '1'
+  MKL_NUM_THREADS: '1'
+  VSLANG: '1033'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ngsolve-fork-windows
+  cancel-in-progress: false
+
+jobs:
+  cpu:
+    runs-on: [self-hosted, Windows, X64, fork-a100]
+    timeout-minutes: 90
+    defaults:
+      run:
+        shell: pwsh
+    env:
+      JOB_ROOT: ${{ runner.temp }}/ngsolve-${{ github.run_id }}-${{ github.run_attempt }}-cpu
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          fetch-depth: 0
+          submodules: recursive
+          persist-credentials: false
+      - name: Build CPU pair
+        run: |
+          & tools/radia_fork/build_wheels.ps1 -Netgen ./external_dependencies/netgen -NGSolve . -Job "$env:JOB_ROOT/build" -Out "$env:JOB_ROOT/wheels" -IntermediatePrivacyScan
+      - name: Check CPU wheels
+        run: |
+          $out = "$env:JOB_ROOT/cpu-check"
+          py -3.12 -m venv $out
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          $python = "$out/Scripts/python.exe"
+          $wheels = @(Get-ChildItem "$env:JOB_ROOT/wheels/wheelhouse/*.whl")
+          & $python -I -m pip install @($wheels.FullName) pytest
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          & $python -I -m pip check
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          & $python -I -m pytest -q -p no:cacheprovider external_dependencies/netgen/tests/pytest/test_curved_prism.py external_dependencies/netgen/tests/pytest/test_curved_pyramid.py
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+      - name: Stage Netgen wheel for CUDA
+        run: |
+          $out = New-Item -ItemType Directory "$env:JOB_ROOT/netgen"
+          Copy-Item "$env:JOB_ROOT/wheels/receipt.json" $out
+          Copy-Item "$env:JOB_ROOT/wheels/wheelhouse/netgen_mesher_radia-*.whl" $out
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: netgen-cpu-${{ github.sha }}-${{ github.run_attempt }}
+          path: ${{ env.JOB_ROOT }}/netgen/
+          if-no-files-found: error
+
+  cuda:
+    needs: cpu
+    runs-on: [self-hosted, Windows, X64, fork-a100, gpu-a100]
+    timeout-minutes: 90
+    defaults:
+      run:
+        shell: pwsh
+    env:
+      JOB_ROOT: ${{ runner.temp }}/ngsolve-${{ github.run_id }}-${{ github.run_attempt }}-cuda
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          fetch-depth: 0
+          submodules: recursive
+          persist-credentials: false
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          name: netgen-cpu-${{ github.sha }}-${{ github.run_attempt }}
+          path: ${{ env.JOB_ROOT }}/netgen/
+      - name: Build CUDA wheel against the CPU lane's Netgen wheel
+        env:
+          CUDAFLAGS: -cudadevrt=none -cudart=shared
+        run: |
+          $wheels = @(Get-ChildItem "$env:JOB_ROOT/netgen/netgen_mesher_radia-*.whl")
+          if ($wheels.Count -ne 1) { throw 'Expected one matching Netgen wheel' }
+          & tools/radia_fork/build_wheels.ps1 -Cuda -Netgen ./external_dependencies/netgen -NGSolve . -Job "$env:JOB_ROOT/build" -Out "$env:JOB_ROOT/wheels" -IntermediatePrivacyScan -NetgenWheel $wheels[0].FullName -NetgenReceipt "$env:JOB_ROOT/netgen/receipt.json"
+
+      - name: Exercise device FEM
+        run: |
+          $out = "$env:JOB_ROOT/cuda-check"
+          py -3.12 -m venv $out
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          $python = "$out/Scripts/python.exe"
+          $wheels = @(Get-ChildItem "$env:JOB_ROOT/wheels/wheelhouse/*.whl")
+          & $python -I -m pip install @($wheels.FullName)
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          & $python -I -m pip check
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          & $python -I -B tools/radia_fork/device-fem-probe.py --witness --report "$out/matrix.json"
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          $nsys = Join-Path $env:ProgramFiles 'NVIDIA Corporation/Nsight Systems 2024.6.2/target-windows-x64/nsys.exe'
+          if (!(Test-Path -LiteralPath $nsys)) { throw 'Nsight Systems is required on the CUDA runner' }
+          & $nsys profile --trace=cuda --sample=none "--output=$out/device-trace" $python -I -B tools/radia_fork/device-fem-probe.py --full --report "$out/solvers.json"
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          & $nsys export --type=sqlite "--output=$out/device-trace.sqlite" "$out/device-trace.nsys-rep"
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          & $python -I -B tools/radia_fork/check-residency.py "$out/device-trace.sqlite" "$out/solvers.json" "$out/residency.json"
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: cuda-gates-${{ github.sha }}-${{ github.run_attempt }}
+          path: |
+            ${{ env.JOB_ROOT }}/cuda-check/matrix.json
+            ${{ env.JOB_ROOT }}/cuda-check/solvers.json
+            ${{ env.JOB_ROOT }}/cuda-check/residency.json
+          if-no-files-found: error

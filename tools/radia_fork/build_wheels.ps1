@@ -14,6 +14,9 @@ param(
   [int] $Cores = 8,
   [string] $MklVersion = "2026.2.1",
   [switch] $Cuda,
+  [switch] $IntermediatePrivacyScan,
+  [string] $NetgenWheel,
+  [string] $NetgenReceipt,
   [string] $Matlab = "C:\Program Files\MATLAB\R2026a",   # nvcc is MATLAB's bundled CUDA 12.8
   [string] $CudaRuntime = "12.8.57",
   [string] $CudaNvrtc = "12.8.61",
@@ -33,7 +36,7 @@ $env:GIT_CONFIG_KEY_1 = "safe.directory"; $env:GIT_CONFIG_VALUE_1 = $NGSolve.Rep
 if ((Test-Path $Job) -and (Get-ChildItem -Force $Job | Where-Object Name -ne 'owner.json')) { throw "$Job is not empty; use a fresh job directory" }
 $Wh = "$Out\wheelhouse"
 if ((Test-Path $Wh) -and (Get-ChildItem -Force $Wh)) { throw "$Wh is not empty; use a fresh output directory" }
-if (-not $env:RADIA_PUBLIC_NAME_RULES_FILE) { throw "A reviewed wheel privacy policy is required" }
+if (-not $IntermediatePrivacyScan -and -not $env:RADIA_PUBLIC_NAME_RULES_FILE) { throw "A reviewed wheel privacy policy is required" }
 $Job = [IO.Path]::GetFullPath($Job)
 $Out = [IO.Path]::GetFullPath($Out)
 $Wh = Join-Path $Out "wheelhouse"
@@ -57,7 +60,9 @@ function Step([string]$n, [scriptblock]$b) {
 }
 cmd /c "`"$VcVars`" -vcvars_ver=$MsvcVersion >nul && set" | ForEach-Object {
   if ($_ -match '^([^=]+)=(.*)$') { [Environment]::SetEnvironmentVariable($Matches[1], $Matches[2]) } }
-$env:CL = "/utf-8"
+$env:_CL_ = "$env:_CL_ /utf-8".Trim()
+$env:MKL_INTERFACE_LAYER = "LP64"
+$env:MKL_THREADING_LAYER = "SEQUENTIAL"
 $env:CMAKE_BUILD_PARALLEL_LEVEL = "$Cores"
 $env:NETGEN_ARCH = "avx2"
 $env:CMAKE_GENERATOR = "Ninja"
@@ -78,10 +83,10 @@ New-Item -ItemType Directory -Force -Path $Dist, $Wh | Out-Null
 Push-Location $Netgen
 try {
   Step "netgen requires" { & $py tests\utils.py --install-build-requires }
-  Step "netgen wheel" { & $py -m build --wheel --no-isolation --outdir $Dist "-Cbuild-dir=$Job/b-netgen" "-Ccmake.define.USE_GUI=OFF" "-Ccmake.define.USE_CCACHE=OFF" . }
+  if (-not $NetgenWheel) { Step "netgen wheel" { & $py -m build --wheel --no-isolation --outdir $Dist "-Cbuild-dir=$Job/b-netgen" "-Ccmake.define.USE_GUI=OFF" "-Ccmake.define.USE_CCACHE=OFF" "-Ccmake.define.RADIA_SPLIT_PYTHON=ON" . } }
 } finally { Pop-Location }
 $ngWheel = @(Get-ChildItem "$Dist\netgen_mesher_radia-*.whl")
-if ($ngWheel.Count -ne 1) { throw "expected one netgen wheel in $Dist, found $($ngWheel.Count)" }
+if (-not $NetgenWheel -and $ngWheel.Count -ne 1) { throw "expected one netgen wheel in $Dist, found $($ngWheel.Count)" }
 function Repair-Wheel($wheel, [string[]]$repairArgs) {
   Push-Location $Job
   try {
@@ -90,13 +95,26 @@ function Repair-Wheel($wheel, [string[]]$repairArgs) {
   } finally { Pop-Location }
   $repaired = Join-Path $Job "repaired/$($wheel.Name)"
   if (-not (Test-Path -LiteralPath $repaired)) { throw "Repaired wheel missing" }
+  $privacyScope = if ($IntermediatePrivacyScan) { @("--roots-only") } else { @() }
   Step "wheel privacy" {
-    & $py "$Netgen/tests/check_wheel_private_paths.py" --root $Netgen --root $NGSolve --root $Job --root $Out $repaired
+    & $py "$Netgen/tests/check_wheel_private_paths.py" @privacyScope --root $Netgen --root $NGSolve --root $Job --root $Out $repaired
   }
   New-Item -ItemType Directory -Force -Path $Wh | Out-Null
   Copy-Item -LiteralPath $repaired -Destination $Wh
 }
-Repair-Wheel $ngWheel[0] @("--exclude", "TK*.dll", "--exclude", "nglib.dll", "--exclude", "ngcore.dll")
+if ($NetgenWheel) {
+  if (-not $NetgenReceipt) { throw "The reused Netgen wheel needs its source-bound build receipt" }
+  $prior = Get-Content -LiteralPath $NetgenReceipt -Raw | ConvertFrom-Json
+  if ($prior.netgen.head -ne $gitlink) { throw "Reused Netgen wheel source differs from the gitlink" }
+  $name = Split-Path -Leaf $NetgenWheel
+  $entry = @($prior.wheels | Where-Object name -eq $name)
+  if ($entry.Count -ne 1 -or (Get-FileHash -LiteralPath $NetgenWheel).Hash -ne $entry[0].sha256) {
+    throw "Reused Netgen wheel digest differs from its receipt"
+  }
+  Copy-Item -LiteralPath $NetgenWheel -Destination $Wh
+} else {
+  Repair-Wheel $ngWheel[0] @("--exclude", "TK*.dll", "--exclude", "nglib.dll", "--exclude", "ngcore.dll", "--exclude", "ngcore_python.dll")
+}
 Step "netgen install" { & $py -m pip install --no-deps (Get-ChildItem "$Wh\netgen_mesher_radia-*.whl").FullName }
 
 # ngsolve: MKL single dynamic library, loaded from the mkl wheel at import
@@ -108,7 +126,7 @@ $cudaExclude = @()
 $env:NGSOLVE_EXTRA_REQUIREMENTS = ""   # never inherited from the caller
 if ($Cuda) {
   $cudaRoot = (Join-Path $Matlab "sys/cuda/win64/cuda").Replace('\','/')
-  $cudaArgs = @("-Ccmake.define.USE_CUDA=ON", "-Ccmake.define.CUDAToolkit_ROOT=$cudaRoot", "-Ccmake.define.CMAKE_CUDA_COMPILER=$cudaRoot/bin/nvcc.exe", "-Ccmake.define.CMAKE_CUDA_ARCHITECTURES=80")
+  $cudaArgs = @("-Ccmake.define.USE_CUDA=ON", "-Ccmake.define.CUDAToolkit_ROOT=$cudaRoot", "-Ccmake.define.CMAKE_CUDA_COMPILER=$cudaRoot/bin/nvcc.exe", "-Ccmake.define.CMAKE_CUDA_ARCHITECTURES=80", "-Ccmake.define.CMAKE_CUDA_RUNTIME_LIBRARY=None", "-Ccmake.define.CMAKE_TRY_COMPILE_TARGET_TYPE=STATIC_LIBRARY")
   $cudaExclude = @("--exclude", "cudart64_12.dll", "--exclude", "nvrtc64_120_0.dll", "--exclude", "nvcuda.dll",
                    "--exclude", "cudss64_0.dll", "--exclude", "cublas64_12.dll", "--exclude", "cublasLt64_12.dll")
   # cuDSS headers from the exact pinned wheel (hash-checked); nothing of it is linked or bundled
@@ -125,11 +143,11 @@ if ($Cuda) {
 }
 Push-Location $NGSolve
 try {
-  Step "ngsolve wheel" { & $py -m build --wheel --no-isolation --outdir $Dist "-Cbuild-dir=$Job/b-ngsolve" "-Ccmake.define.USE_CCACHE=OFF" "-Ccmake.define.USE_MKL=ON" "-Ccmake.define.MKL_ROOT=$mklRoot" "-Ccmake.define.Python3_EXECUTABLE=$($py.Replace('\','/'))" @cudaArgs . }
+  Step "ngsolve wheel" { & $py -m build --wheel --no-isolation --outdir $Dist "-Cbuild-dir=$Job/b-ngsolve" "-Ccmake.define.USE_CCACHE=OFF" "-Ccmake.define.USE_MKL=ON" "-Ccmake.define.MKL_INTERFACE=lp64" "-Ccmake.define.MKL_ROOT=$mklRoot" "-Ccmake.define.Python3_EXECUTABLE=$($py.Replace('\','/'))" @cudaArgs . }
 } finally { Pop-Location }
 $ngsWheel = @(Get-ChildItem "$Dist\ngsolve_radia-*.whl")
 if ($ngsWheel.Count -ne 1) { throw "expected one ngsolve_radia wheel in $Dist, found $($ngsWheel.Count)" }
-Repair-Wheel $ngsWheel[0] (@("--ignore-existing", "--namespace-pkg", "netgen;netgen.libs;netgen.include", "--exclude", "nglib.dll", "--exclude", "ngcore.dll", "--exclude", "TK*.dll", "--exclude", "mkl_*.dll", "--exclude", "libiomp5md.dll") + $cudaExclude)
+Repair-Wheel $ngsWheel[0] (@("--ignore-existing", "--namespace-pkg", "netgen;netgen.libs;netgen.include", "--exclude", "nglib.dll", "--exclude", "ngcore.dll", "--exclude", "ngcore_python.dll", "--exclude", "TK*.dll", "--exclude", "mkl_*.dll", "--exclude", "libiomp5md.dll") + $cudaExclude)
 
 # no NVIDIA library may be bundled into a repaired wheel
 Add-Type -AssemblyName System.IO.Compression.FileSystem

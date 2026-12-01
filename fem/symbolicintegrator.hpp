@@ -916,7 +916,7 @@ public:
                            LocalHeap & lh) const;
   };
 
-  class NGS_DLL_HEADER SymbolicEnergy : public BilinearFormIntegrator
+  class SymbolicEnergy : public BilinearFormIntegrator
   {
   protected:
     shared_ptr<CoefficientFunction> cf;
@@ -938,7 +938,7 @@ public:
                          FlatMatrix<double> grad, LocalHeap & lh) const;
     
   public:
-    SymbolicEnergy (shared_ptr<CoefficientFunction> acf, VorB avb, VorB aelement_vb);
+    NGS_DLL_HEADER SymbolicEnergy (shared_ptr<CoefficientFunction> acf, VorB avb, VorB aelement_vb);
 
     virtual VorB VB() const { return vb; }
     VorB ElementVB() const { return element_vb; }

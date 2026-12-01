@@ -460,6 +460,13 @@ namespace ngla {
 
 
 
+  template NGS_DLL_HEADER Matrix<double> MultiVector::T_Orthogonalize<double>(BaseMatrix *);
+  template NGS_DLL_HEADER Matrix<Complex> MultiVector::T_Orthogonalize<Complex>(BaseMatrix *);
+  template NGS_DLL_HEADER Vector<double> MultiVector::T_AppendOrthogonalize<double>(
+      shared_ptr<BaseVector>, BaseMatrix *, bool, int);
+  template NGS_DLL_HEADER Vector<Complex> MultiVector::T_AppendOrthogonalize<Complex>(
+      shared_ptr<BaseVector>, BaseMatrix *, bool, int);
+
   shared_ptr<MultiVectorExpr> operator+ (shared_ptr<MultiVectorExpr> e1,
                                                 shared_ptr<MultiVectorExpr> e2)
   {

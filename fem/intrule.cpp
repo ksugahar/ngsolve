@@ -417,6 +417,8 @@ namespace ngfem
   template class MappedIntegrationPoint<2,2>;
   template class MappedIntegrationPoint<1,3>;
   template class MappedIntegrationPoint<2,3>;
+  template NGS_DLL_HEADER void MappedIntegrationPoint<3,3>::IntegrationRuleFromPoint
+    (std::function<void(const BaseMappedIntegrationRule&)>) const;
   template class MappedIntegrationPoint<3,3>;
   
 

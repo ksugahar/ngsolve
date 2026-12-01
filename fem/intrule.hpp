@@ -628,7 +628,7 @@ namespace ngfem
 
 
 
-    NGS_DLL_HEADER void IntegrationRuleFromPoint(std::function<void(const BaseMappedIntegrationRule&)> func) const override;
+    void IntegrationRuleFromPoint(std::function<void(const BaseMappedIntegrationRule&)> func) const override;
   };
 
 

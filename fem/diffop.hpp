@@ -491,7 +491,7 @@ namespace ngfem
         return nullptr;
     }
 
-    virtual void CheckElement (const FiniteElement& bfel) const override;
+    NGS_DLL_HEADER virtual void CheckElement (const FiniteElement& bfel) const override;
 
     
     NGS_DLL_HEADER virtual void
@@ -578,7 +578,7 @@ namespace ngfem
               BareSliceMatrix<SIMD<Complex>> flux,
               BareSliceVector<Complex> x) const override;
 
-    shared_ptr<CoefficientFunction> DiffShape (shared_ptr<CoefficientFunction> proxy,
+    NGS_DLL_HEADER shared_ptr<CoefficientFunction> DiffShape (shared_ptr<CoefficientFunction> proxy,
                                                shared_ptr<CoefficientFunction> dir,
                                                bool Eulerian) const override;
 

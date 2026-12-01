@@ -23,7 +23,7 @@ namespace ngsbem
   
   /** The IntegralOperator provides methods for the assembly of and access to a matrix 
       resulting from a variational formulation of a boundary integral equation.*/
-  class IntegralOperator 
+  class NGS_DLL_HEADER IntegralOperator
   {
   protected:
     shared_ptr<FESpace> trial_space; 

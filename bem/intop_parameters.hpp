@@ -10,7 +10,7 @@ namespace ngsbem
 {
   using namespace ngsfmm;
 
-  class IntOp_Parameters
+  class NGS_DLL_HEADER IntOp_Parameters
   {
     bool use_fmm = true;
     int fmm_maxdirect = 100;

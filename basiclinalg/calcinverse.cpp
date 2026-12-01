@@ -162,8 +162,7 @@ namespace ngbla
 
 
 
-  template <>
-  void CalcInverse (SliceMatrix<Complex> inv, INVERSE_LIB il)
+  NGS_DLL_HEADER void CalcInverse (SliceMatrix<Complex> inv, INVERSE_LIB il)
   {
     // crossover vs lapack: ~450 Accelerate (M4), ~60 MKL (AVX512)
     if (il == INVERSE_LIB::INV_CHOOSE)

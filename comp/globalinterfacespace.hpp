@@ -69,7 +69,7 @@ namespace ngcomp
     }
   };
 
-  shared_ptr<GlobalInterfaceSpace> CreateGlobalInterfaceSpace
+  NGS_DLL_HEADER shared_ptr<GlobalInterfaceSpace> CreateGlobalInterfaceSpace
     (shared_ptr<MeshAccess> ma, shared_ptr<CoefficientFunction> mapping,
      optional<Region> definedon, bool periodic, bool periodicu,
      bool periodicv, int order, bool complex, bool polar, bool autoupdate);

@@ -905,7 +905,7 @@ namespace ngla
   // ParallelMatrices
   // Embedding Matrices
   // ....
-  shared_ptr<BaseMatrix> ComposeOperators (shared_ptr<BaseMatrix> a,
+  NGS_DLL_HEADER shared_ptr<BaseMatrix> ComposeOperators (shared_ptr<BaseMatrix> a,
                                            shared_ptr<BaseMatrix> b);
   NGS_DLL_HEADER shared_ptr<BaseMatrix> AddOperators (shared_ptr<BaseMatrix> a,
                                        shared_ptr<BaseMatrix> b,
@@ -924,7 +924,7 @@ namespace ngla
   }
 
   
-  shared_ptr<BaseMatrix> TransposeOperator (shared_ptr<BaseMatrix> mat);
+  NGS_DLL_HEADER shared_ptr<BaseMatrix> TransposeOperator (shared_ptr<BaseMatrix> mat);
 
   
   inline ostream & operator<< (ostream & ost, const BaseMatrix & m)

@@ -410,7 +410,7 @@ namespace ngla
   };
   
 
-  AutoVector CreateBaseVector(size_t size, bool is_complex = false, int es = 1);
+  NGS_DLL_HEADER AutoVector CreateBaseVector(size_t size, bool is_complex = false, int es = 1);
   // the one factory: VVector, S_BaseVectorPtr, parallel, device or block vector
   NGS_DLL_HEADER AutoVector CreateBaseVector(const VecFormat & f);
   

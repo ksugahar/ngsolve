@@ -299,7 +299,7 @@ namespace ngfem
   std::filesystem::path CreateTempDir();
   shared_ptr<SharedLibrary> CompileCode(const std::vector<std::variant<filesystem::path, string>> &codes, const std::vector<string> &link_flags, bool keep_files = false, optional<string> compiler = nullopt, optional<string> linker = nullopt);
   namespace detail {
-      string GenerateL2ElementCode(int order);
+      NGS_DLL_HEADER string GenerateL2ElementCode(int order);
   }
   using detail::GenerateL2ElementCode;
 }

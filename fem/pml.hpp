@@ -50,7 +50,7 @@ namespace ngfem
 
 
 
-  extern void SetPMLParameters();
+  extern NGS_DLL_HEADER void SetPMLParameters();
 
 
   template <class DIFFOP, class DMATOP, class FEL = FiniteElement>

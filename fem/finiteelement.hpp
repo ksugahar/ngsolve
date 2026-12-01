@@ -95,7 +95,7 @@ namespace ngfem
   };
 
  
-  ostream & operator<< (ostream & ost, const FiniteElement & fel);
+  NGS_DLL_HEADER ostream & operator<< (ostream & ost, const FiniteElement & fel);
 
   /**
      A compound of several elements. 

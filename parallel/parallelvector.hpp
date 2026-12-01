@@ -270,7 +270,7 @@ namespace ngla
 
 
 
-  extern AutoVector CreateParallelVector (shared_ptr<ParallelDofs> pardofs, PARALLEL_STATUS status);
+  extern NGS_DLL_HEADER AutoVector CreateParallelVector (shared_ptr<ParallelDofs> pardofs, PARALLEL_STATUS status);
   
 }
 

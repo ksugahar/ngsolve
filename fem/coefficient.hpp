@@ -1815,7 +1815,7 @@ public:
     DiffShapeCF() : ConstantCoefficientFunction(1) {
       SetVariable();
     }
-    ~DiffShapeCF() override;
+    NGS_DLL_HEADER ~DiffShapeCF() override;
     Array<shared_ptr<CoefficientFunction>> Eulerian_gridfunctions;
     // not evaluated, only used by shape differentiation
     Array<shared_ptr<CoefficientFunction>> InputCoefficientFunctions() const override

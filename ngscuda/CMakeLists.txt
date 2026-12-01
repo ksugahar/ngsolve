@@ -22,13 +22,20 @@ find_package(CUDAToolkit REQUIRED)
 
 include_directories(BEFORE ${CMAKE_CURRENT_SOURCE_DIR})
 
+# This target uses only the C API export header from Netgen. Keep the host
+# compiler's AVX2 options off the NVCC command line.
+add_library(ngscuda_fem OBJECT fem/fem_cuda.cu)
+target_compile_features(ngscuda_fem PRIVATE cuda_std_17)
+target_include_directories(ngscuda_fem PRIVATE $<TARGET_PROPERTY:ngcore,INTERFACE_INCLUDE_DIRECTORIES>)
+target_compile_definitions(ngscuda_fem PRIVATE ${lib_name}_EXPORTS $<$<PLATFORM_ID:Windows>:WIN32>)
+set_target_properties(ngscuda_fem PROPERTIES POSITION_INDEPENDENT_CODE ON)
+
 add_library(${lib_name} SHARED
     cuda_linalg.cpp cuda_ngstd.cpp cuda_ngbla.hpp
     cuda_device.cpp
-    fem/fem_cuda.cu
+    $<TARGET_OBJECTS:ngscuda_fem>
 )
 
-target_compile_features(${lib_name} PRIVATE cuda_std_17)
 target_link_libraries(${lib_name} PUBLIC CUDA::cudart CUDA::nvrtc CUDA::cuda_driver ngsolve PRIVATE CUDA::cublas)
 
 # optional sparse Cholesky through NVIDIA cuDSS: headers only at build time,
@@ -41,6 +48,7 @@ if(USE_CUDSS)
   target_sources(${lib_name} PRIVATE cudss_cholesky.cpp)
   target_include_directories(${lib_name} PRIVATE ${CUDSS_INCLUDE_DIR})
   target_compile_definitions(${lib_name} PUBLIC NGS_USE_CUDSS)
+  target_compile_definitions(ngscuda_fem PRIVATE NGS_USE_CUDSS)
   target_link_libraries(${lib_name} PRIVATE ${CMAKE_DL_LIBS})
   install(FILES cudss_cholesky.hpp DESTINATION ${NGSOLVE_INSTALL_DIR_INCLUDE} COMPONENT ngsolve_devel)
 endif()

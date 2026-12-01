@@ -937,8 +937,8 @@ namespace ngla
 
   template class DeviceSparseCholesky<double>;
   template class DeviceSparseCholesky<float>;
-  template DeviceSparseCholesky<double>::DeviceSparseCholesky (const SparseCholeskyTM<double> &);
+  template NGS_DLL_HEADER DeviceSparseCholesky<double>::DeviceSparseCholesky (const SparseCholeskyTM<double> &);
   template DeviceSparseCholesky<double>::DeviceSparseCholesky (const SparseCholeskyTM<float> &);
-  template DeviceSparseCholesky<float>::DeviceSparseCholesky (const SparseCholeskyTM<double> &);
+  template NGS_DLL_HEADER DeviceSparseCholesky<float>::DeviceSparseCholesky (const SparseCholeskyTM<double> &);
   template DeviceSparseCholesky<float>::DeviceSparseCholesky (const SparseCholeskyTM<float> &);
 }

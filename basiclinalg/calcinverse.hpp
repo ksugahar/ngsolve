@@ -15,6 +15,7 @@ namespace ngbla
   extern NGS_DLL_HEADER void CalcInverse (SliceMatrix<T2> inv, INVERSE_LIB il = INVERSE_LIB::INV_CHOOSE);
 
   extern NGS_DLL_HEADER void CalcInverse (SliceMatrix<double> inv, INVERSE_LIB il = INVERSE_LIB::INV_CHOOSE);
+  extern NGS_DLL_HEADER void CalcInverse (SliceMatrix<Complex> inv, INVERSE_LIB il = INVERSE_LIB::INV_CHOOSE);
 
   // FlatMatrix, Matrix, ...
   template <typename T, typename TH, typename TW, typename TDIST>

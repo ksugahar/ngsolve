@@ -89,7 +89,7 @@ namespace ngsbem
   };
 
   template <typename entry_type>
-  class SingularMLExpansionCF : public CoefficientFunction
+  class NGS_DLL_HEADER SingularMLExpansionCF : public CoefficientFunction
   {
     shared_ptr<SingularMLExpansion<entry_type>> mlmp;
   public:

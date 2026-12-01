@@ -257,7 +257,7 @@ namespace ngfem
   };
 
 
-  ostream & operator << (ostream & ost, const Integrator & igt);
+  NGS_DLL_HEADER ostream & operator << (ostream & ost, const Integrator & igt);
 
   /**
      A BilinearFormIntegrator computes the element matrices. Different

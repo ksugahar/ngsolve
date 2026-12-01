@@ -448,6 +448,6 @@ namespace ngla
   template class DeviceSparseMatrix<float>;
   template DeviceSparseMatrix<double>::DeviceSparseMatrix (const SparseMatrix<double> &, bool);
   template DeviceSparseMatrix<double>::DeviceSparseMatrix (const SparseMatrix<float> &, bool);
-  template DeviceSparseMatrix<float>::DeviceSparseMatrix (const SparseMatrix<double> &, bool);
+  template NGS_DLL_HEADER DeviceSparseMatrix<float>::DeviceSparseMatrix (const SparseMatrix<double> &, bool);
   template DeviceSparseMatrix<float>::DeviceSparseMatrix (const SparseMatrix<float> &, bool);
 }

@@ -15,9 +15,9 @@ namespace ngsbem
   using namespace ngfem;
   using namespace ngsfmm;
 
-  extern void AddChargeDensity (SingularMLExpansion<Complex> & mp, shared_ptr<CoefficientFunction> current, ngcomp::Region reg, int intorder = 3);
+  extern NGS_DLL_HEADER void AddChargeDensity (SingularMLExpansion<Complex> & mp, shared_ptr<CoefficientFunction> current, ngcomp::Region reg, int intorder = 3);
   
-  extern void AddCurrentDensity (SingularMLExpansion<Vec<3,Complex>> & mp, shared_ptr<CoefficientFunction> current, ngcomp::Region reg, int intorder = 3);
+  extern NGS_DLL_HEADER void AddCurrentDensity (SingularMLExpansion<Vec<3,Complex>> & mp, shared_ptr<CoefficientFunction> current, ngcomp::Region reg, int intorder = 3);
  
 }
 

@@ -138,9 +138,9 @@ namespace ngla
   template class DeviceBlockJacobi<float>;
   template DeviceBlockJacobi<double>::DeviceBlockJacobi (const BlockJacobiPrecond<double> &);
   template DeviceBlockJacobi<double>::DeviceBlockJacobi (const BlockJacobiPrecond<float> &);
-  template DeviceBlockJacobi<float>::DeviceBlockJacobi (const BlockJacobiPrecond<double> &);
+  template NGS_DLL_HEADER DeviceBlockJacobi<float>::DeviceBlockJacobi (const BlockJacobiPrecond<double> &);
   template DeviceBlockJacobi<float>::DeviceBlockJacobi (const BlockJacobiPrecond<float> &);
   template DeviceBlockJacobi<double>::DeviceBlockJacobi (const BlockJacobiPrecondSymmetric<double> &);
-  template DeviceBlockJacobi<float>::DeviceBlockJacobi (const BlockJacobiPrecondSymmetric<double> &);
+  template NGS_DLL_HEADER DeviceBlockJacobi<float>::DeviceBlockJacobi (const BlockJacobiPrecondSymmetric<double> &);
   template DeviceBlockJacobi<float>::DeviceBlockJacobi (const BlockJacobiPrecondSymmetric<float> &);
 }

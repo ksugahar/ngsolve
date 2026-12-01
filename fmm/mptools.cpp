@@ -883,76 +883,76 @@ namespace ngsfmm
   template NGS_DLL_HEADER void SphericalExpansion<Singular> :: ShiftZ (double z, SphericalExpansion<Regular> & target);
   template NGS_DLL_HEADER void SphericalExpansion<Singular> :: ShiftZ (double z, SphericalExpansion<Singular> & target);
 
-  template NGS_DLL_HEADER void SphericalExpansion<Regular,Vec<1,Complex>> :: ShiftZ (double z, SphericalExpansion<Regular,Vec<1,Complex>> & target);
-  template NGS_DLL_HEADER void SphericalExpansion<Singular,Vec<1,Complex>> :: ShiftZ (double z, SphericalExpansion<Regular,Vec<1,Complex>> & target);
-  template NGS_DLL_HEADER void SphericalExpansion<Singular,Vec<1,Complex>> :: ShiftZ (double z, SphericalExpansion<Singular,Vec<1,Complex>> & target);
+  template void SphericalExpansion<Regular,Vec<1,Complex>> :: ShiftZ (double z, SphericalExpansion<Regular,Vec<1,Complex>> & target);
+  template void SphericalExpansion<Singular,Vec<1,Complex>> :: ShiftZ (double z, SphericalExpansion<Regular,Vec<1,Complex>> & target);
+  template void SphericalExpansion<Singular,Vec<1,Complex>> :: ShiftZ (double z, SphericalExpansion<Singular,Vec<1,Complex>> & target);
 
-  template NGS_DLL_HEADER void SphericalExpansion<Regular,Vec<1,Complex32>> :: ShiftZ (double z, SphericalExpansion<Regular,Vec<1,Complex32>> & target);
-  template NGS_DLL_HEADER void SphericalExpansion<Singular,Vec<1,Complex32>> :: ShiftZ (double z, SphericalExpansion<Regular,Vec<1,Complex32>> & target);
-  template NGS_DLL_HEADER void SphericalExpansion<Singular,Vec<1,Complex32>> :: ShiftZ (double z, SphericalExpansion<Singular,Vec<1,Complex32>> & target);
+  template void SphericalExpansion<Regular,Vec<1,Complex32>> :: ShiftZ (double z, SphericalExpansion<Regular,Vec<1,Complex32>> & target);
+  template void SphericalExpansion<Singular,Vec<1,Complex32>> :: ShiftZ (double z, SphericalExpansion<Regular,Vec<1,Complex32>> & target);
+  template void SphericalExpansion<Singular,Vec<1,Complex32>> :: ShiftZ (double z, SphericalExpansion<Singular,Vec<1,Complex32>> & target);
 
-  template NGS_DLL_HEADER void SphericalExpansion<Regular,Vec<3,Complex>> :: ShiftZ (double z, SphericalExpansion<Regular,Vec<3,Complex>> & target);
+  template void SphericalExpansion<Regular,Vec<3,Complex>> :: ShiftZ (double z, SphericalExpansion<Regular,Vec<3,Complex>> & target);
   template NGS_DLL_HEADER void SphericalExpansion<Singular,Vec<3,Complex>> :: ShiftZ (double z, SphericalExpansion<Regular,Vec<3,Complex>> & target);
   template NGS_DLL_HEADER void SphericalExpansion<Singular,Vec<3,Complex>> :: ShiftZ (double z, SphericalExpansion<Singular,Vec<3,Complex>> & target);
-  template NGS_DLL_HEADER void SphericalExpansion<Regular,Vec<3,Complex32>> :: ShiftZ (double z, SphericalExpansion<Regular,Vec<3,Complex32>> & target);
-  template NGS_DLL_HEADER void SphericalExpansion<Singular,Vec<3,Complex32>> :: ShiftZ (double z, SphericalExpansion<Regular,Vec<3,Complex32>> & target);
-  template NGS_DLL_HEADER void SphericalExpansion<Singular,Vec<3,Complex32>> :: ShiftZ (double z, SphericalExpansion<Singular,Vec<3,Complex32>> & target);
+  template void SphericalExpansion<Regular,Vec<3,Complex32>> :: ShiftZ (double z, SphericalExpansion<Regular,Vec<3,Complex32>> & target);
+  template void SphericalExpansion<Singular,Vec<3,Complex32>> :: ShiftZ (double z, SphericalExpansion<Regular,Vec<3,Complex32>> & target);
+  template void SphericalExpansion<Singular,Vec<3,Complex32>> :: ShiftZ (double z, SphericalExpansion<Singular,Vec<3,Complex32>> & target);
 
-  template NGS_DLL_HEADER void SphericalExpansion<Regular,Vec<4,Complex>> :: ShiftZ (double z, SphericalExpansion<Regular,Vec<4,Complex>> & target);
-  template NGS_DLL_HEADER void SphericalExpansion<Singular,Vec<4,Complex>> :: ShiftZ (double z, SphericalExpansion<Regular,Vec<4,Complex>> & target);
-  template NGS_DLL_HEADER void SphericalExpansion<Singular,Vec<4,Complex>> :: ShiftZ (double z, SphericalExpansion<Singular,Vec<4,Complex>> & target);
+  template void SphericalExpansion<Regular,Vec<4,Complex>> :: ShiftZ (double z, SphericalExpansion<Regular,Vec<4,Complex>> & target);
+  template void SphericalExpansion<Singular,Vec<4,Complex>> :: ShiftZ (double z, SphericalExpansion<Regular,Vec<4,Complex>> & target);
+  template void SphericalExpansion<Singular,Vec<4,Complex>> :: ShiftZ (double z, SphericalExpansion<Singular,Vec<4,Complex>> & target);
 
-  template NGS_DLL_HEADER void SphericalExpansion<Regular,Vec<6,Complex>> :: ShiftZ (double z, SphericalExpansion<Regular,Vec<6,Complex>> & target);
-  template NGS_DLL_HEADER void SphericalExpansion<Singular,Vec<6,Complex>> :: ShiftZ (double z, SphericalExpansion<Regular,Vec<6,Complex>> & target);
-  template NGS_DLL_HEADER void SphericalExpansion<Singular,Vec<6,Complex>> :: ShiftZ (double z, SphericalExpansion<Singular,Vec<6,Complex>> & target);
-  template NGS_DLL_HEADER void SphericalExpansion<Regular,Vec<6,Complex32>> :: ShiftZ (double z, SphericalExpansion<Regular,Vec<6,Complex32>> & target);
-  template NGS_DLL_HEADER void SphericalExpansion<Singular,Vec<6,Complex32>> :: ShiftZ (double z, SphericalExpansion<Regular,Vec<6,Complex32>> & target);
-  template NGS_DLL_HEADER void SphericalExpansion<Singular,Vec<6,Complex32>> :: ShiftZ (double z, SphericalExpansion<Singular,Vec<6,Complex32>> & target);
+  template void SphericalExpansion<Regular,Vec<6,Complex>> :: ShiftZ (double z, SphericalExpansion<Regular,Vec<6,Complex>> & target);
+  template void SphericalExpansion<Singular,Vec<6,Complex>> :: ShiftZ (double z, SphericalExpansion<Regular,Vec<6,Complex>> & target);
+  template void SphericalExpansion<Singular,Vec<6,Complex>> :: ShiftZ (double z, SphericalExpansion<Singular,Vec<6,Complex>> & target);
+  template void SphericalExpansion<Regular,Vec<6,Complex32>> :: ShiftZ (double z, SphericalExpansion<Regular,Vec<6,Complex32>> & target);
+  template void SphericalExpansion<Singular,Vec<6,Complex32>> :: ShiftZ (double z, SphericalExpansion<Regular,Vec<6,Complex32>> & target);
+  template void SphericalExpansion<Singular,Vec<6,Complex32>> :: ShiftZ (double z, SphericalExpansion<Singular,Vec<6,Complex32>> & target);
 
-  template NGS_DLL_HEADER void SphericalExpansion<Regular,Vector<Complex>> :: ShiftZ (double z, SphericalExpansion<Regular,Vector<Complex>> & target);
+  template void SphericalExpansion<Regular,Vector<Complex>> :: ShiftZ (double z, SphericalExpansion<Regular,Vector<Complex>> & target);
   template NGS_DLL_HEADER void SphericalExpansion<Singular,Vector<Complex>> :: ShiftZ (double z, SphericalExpansion<Regular,Vector<Complex>> & target);
   template NGS_DLL_HEADER void SphericalExpansion<Singular,Vector<Complex>> :: ShiftZ (double z, SphericalExpansion<Singular,Vector<Complex>> & target);
 
-  template NGS_DLL_HEADER void SphericalExpansion<Regular,Vector<Complex32>> :: ShiftZ (double z, SphericalExpansion<Regular,Vector<Complex32>> & target);
-  template NGS_DLL_HEADER void SphericalExpansion<Singular,Vector<Complex32>> :: ShiftZ (double z, SphericalExpansion<Regular,Vector<Complex32>> & target);
-  template NGS_DLL_HEADER void SphericalExpansion<Singular,Vector<Complex32>> :: ShiftZ (double z, SphericalExpansion<Singular,Vector<Complex32>> & target);
+  template void SphericalExpansion<Regular,Vector<Complex32>> :: ShiftZ (double z, SphericalExpansion<Regular,Vector<Complex32>> & target);
+  template void SphericalExpansion<Singular,Vector<Complex32>> :: ShiftZ (double z, SphericalExpansion<Regular,Vector<Complex32>> & target);
+  template void SphericalExpansion<Singular,Vector<Complex32>> :: ShiftZ (double z, SphericalExpansion<Singular,Vector<Complex32>> & target);
 
 
-  template NGS_DLL_HEADER void SphericalExpansion<Regular,Complex,Complex> :: ShiftZ (double z, SphericalExpansion<Regular,Complex,Complex> & target);
-  template NGS_DLL_HEADER void SphericalExpansion<Singular,Complex,Complex> :: ShiftZ (double z, SphericalExpansion<Regular,Complex,Complex> & target);
-  template NGS_DLL_HEADER void SphericalExpansion<Singular,Complex,Complex> :: ShiftZ (double z, SphericalExpansion<Singular,Complex,Complex> & target);
+  template void SphericalExpansion<Regular,Complex,Complex> :: ShiftZ (double z, SphericalExpansion<Regular,Complex,Complex> & target);
+  template void SphericalExpansion<Singular,Complex,Complex> :: ShiftZ (double z, SphericalExpansion<Regular,Complex,Complex> & target);
+  template void SphericalExpansion<Singular,Complex,Complex> :: ShiftZ (double z, SphericalExpansion<Singular,Complex,Complex> & target);
 
-  template NGS_DLL_HEADER void SphericalExpansion<Regular,Vec<1,Complex>,Complex> :: ShiftZ (double z, SphericalExpansion<Regular,Vec<1,Complex>,Complex> & target);
-  template NGS_DLL_HEADER void SphericalExpansion<Singular,Vec<1,Complex>,Complex> :: ShiftZ (double z, SphericalExpansion<Regular,Vec<1,Complex>,Complex> & target);
-  template NGS_DLL_HEADER void SphericalExpansion<Singular,Vec<1,Complex>,Complex> :: ShiftZ (double z, SphericalExpansion<Singular,Vec<1,Complex>,Complex> & target);
-  template NGS_DLL_HEADER void SphericalExpansion<Regular,Vec<1,Complex32>,Complex> :: ShiftZ (double z, SphericalExpansion<Regular,Vec<1,Complex32>,Complex> & target);
-  template NGS_DLL_HEADER void SphericalExpansion<Singular,Vec<1,Complex32>,Complex> :: ShiftZ (double z, SphericalExpansion<Regular,Vec<1,Complex32>,Complex> & target);
-  template NGS_DLL_HEADER void SphericalExpansion<Singular,Vec<1,Complex32>,Complex> :: ShiftZ (double z, SphericalExpansion<Singular,Vec<1,Complex32>,Complex> & target);
+  template void SphericalExpansion<Regular,Vec<1,Complex>,Complex> :: ShiftZ (double z, SphericalExpansion<Regular,Vec<1,Complex>,Complex> & target);
+  template void SphericalExpansion<Singular,Vec<1,Complex>,Complex> :: ShiftZ (double z, SphericalExpansion<Regular,Vec<1,Complex>,Complex> & target);
+  template void SphericalExpansion<Singular,Vec<1,Complex>,Complex> :: ShiftZ (double z, SphericalExpansion<Singular,Vec<1,Complex>,Complex> & target);
+  template void SphericalExpansion<Regular,Vec<1,Complex32>,Complex> :: ShiftZ (double z, SphericalExpansion<Regular,Vec<1,Complex32>,Complex> & target);
+  template void SphericalExpansion<Singular,Vec<1,Complex32>,Complex> :: ShiftZ (double z, SphericalExpansion<Regular,Vec<1,Complex32>,Complex> & target);
+  template void SphericalExpansion<Singular,Vec<1,Complex32>,Complex> :: ShiftZ (double z, SphericalExpansion<Singular,Vec<1,Complex32>,Complex> & target);
 
-  template NGS_DLL_HEADER void SphericalExpansion<Regular,Vec<3,Complex>,Complex> :: ShiftZ (double z, SphericalExpansion<Regular,Vec<3,Complex>,Complex> & target);
-  template NGS_DLL_HEADER void SphericalExpansion<Singular,Vec<3,Complex>,Complex> :: ShiftZ (double z, SphericalExpansion<Regular,Vec<3,Complex>,Complex> & target);
-  template NGS_DLL_HEADER void SphericalExpansion<Singular,Vec<3,Complex>,Complex> :: ShiftZ (double z, SphericalExpansion<Singular,Vec<3,Complex>,Complex> & target);
-  template NGS_DLL_HEADER void SphericalExpansion<Regular,Vec<3,Complex32>,Complex> :: ShiftZ (double z, SphericalExpansion<Regular,Vec<3,Complex32>,Complex> & target);
-  template NGS_DLL_HEADER void SphericalExpansion<Singular,Vec<3,Complex32>,Complex> :: ShiftZ (double z, SphericalExpansion<Regular,Vec<3,Complex32>,Complex> & target);
-  template NGS_DLL_HEADER void SphericalExpansion<Singular,Vec<3,Complex32>,Complex> :: ShiftZ (double z, SphericalExpansion<Singular,Vec<3,Complex32>,Complex> & target);
+  template void SphericalExpansion<Regular,Vec<3,Complex>,Complex> :: ShiftZ (double z, SphericalExpansion<Regular,Vec<3,Complex>,Complex> & target);
+  template void SphericalExpansion<Singular,Vec<3,Complex>,Complex> :: ShiftZ (double z, SphericalExpansion<Regular,Vec<3,Complex>,Complex> & target);
+  template void SphericalExpansion<Singular,Vec<3,Complex>,Complex> :: ShiftZ (double z, SphericalExpansion<Singular,Vec<3,Complex>,Complex> & target);
+  template void SphericalExpansion<Regular,Vec<3,Complex32>,Complex> :: ShiftZ (double z, SphericalExpansion<Regular,Vec<3,Complex32>,Complex> & target);
+  template void SphericalExpansion<Singular,Vec<3,Complex32>,Complex> :: ShiftZ (double z, SphericalExpansion<Regular,Vec<3,Complex32>,Complex> & target);
+  template void SphericalExpansion<Singular,Vec<3,Complex32>,Complex> :: ShiftZ (double z, SphericalExpansion<Singular,Vec<3,Complex32>,Complex> & target);
 
-  template NGS_DLL_HEADER void SphericalExpansion<Regular,Vec<4,Complex>,Complex> :: ShiftZ (double z, SphericalExpansion<Regular,Vec<4,Complex>,Complex> & target);
-  template NGS_DLL_HEADER void SphericalExpansion<Singular,Vec<4,Complex>,Complex> :: ShiftZ (double z, SphericalExpansion<Regular,Vec<4,Complex>,Complex> & target);
-  template NGS_DLL_HEADER void SphericalExpansion<Singular,Vec<4,Complex>,Complex> :: ShiftZ (double z, SphericalExpansion<Singular,Vec<4,Complex>,Complex> & target);
+  template void SphericalExpansion<Regular,Vec<4,Complex>,Complex> :: ShiftZ (double z, SphericalExpansion<Regular,Vec<4,Complex>,Complex> & target);
+  template void SphericalExpansion<Singular,Vec<4,Complex>,Complex> :: ShiftZ (double z, SphericalExpansion<Regular,Vec<4,Complex>,Complex> & target);
+  template void SphericalExpansion<Singular,Vec<4,Complex>,Complex> :: ShiftZ (double z, SphericalExpansion<Singular,Vec<4,Complex>,Complex> & target);
 
-  template NGS_DLL_HEADER void SphericalExpansion<Regular,Vec<6,Complex>,Complex> :: ShiftZ (double z, SphericalExpansion<Regular,Vec<6,Complex>,Complex> & target);
-  template NGS_DLL_HEADER void SphericalExpansion<Singular,Vec<6,Complex>,Complex> :: ShiftZ (double z, SphericalExpansion<Regular,Vec<6,Complex>,Complex> & target);
-  template NGS_DLL_HEADER void SphericalExpansion<Singular,Vec<6,Complex>,Complex> :: ShiftZ (double z, SphericalExpansion<Singular,Vec<6,Complex>,Complex> & target);
-  template NGS_DLL_HEADER void SphericalExpansion<Regular,Vec<6,Complex32>,Complex> :: ShiftZ (double z, SphericalExpansion<Regular,Vec<6,Complex32>,Complex> & target);
-  template NGS_DLL_HEADER void SphericalExpansion<Singular,Vec<6,Complex32>,Complex> :: ShiftZ (double z, SphericalExpansion<Regular,Vec<6,Complex32>,Complex> & target);
-  template NGS_DLL_HEADER void SphericalExpansion<Singular,Vec<6,Complex32>,Complex> :: ShiftZ (double z, SphericalExpansion<Singular,Vec<6,Complex32>,Complex> & target);
+  template void SphericalExpansion<Regular,Vec<6,Complex>,Complex> :: ShiftZ (double z, SphericalExpansion<Regular,Vec<6,Complex>,Complex> & target);
+  template void SphericalExpansion<Singular,Vec<6,Complex>,Complex> :: ShiftZ (double z, SphericalExpansion<Regular,Vec<6,Complex>,Complex> & target);
+  template void SphericalExpansion<Singular,Vec<6,Complex>,Complex> :: ShiftZ (double z, SphericalExpansion<Singular,Vec<6,Complex>,Complex> & target);
+  template void SphericalExpansion<Regular,Vec<6,Complex32>,Complex> :: ShiftZ (double z, SphericalExpansion<Regular,Vec<6,Complex32>,Complex> & target);
+  template void SphericalExpansion<Singular,Vec<6,Complex32>,Complex> :: ShiftZ (double z, SphericalExpansion<Regular,Vec<6,Complex32>,Complex> & target);
+  template void SphericalExpansion<Singular,Vec<6,Complex32>,Complex> :: ShiftZ (double z, SphericalExpansion<Singular,Vec<6,Complex32>,Complex> & target);
 
-  template NGS_DLL_HEADER void SphericalExpansion<Regular,Vector<Complex>,Complex> :: ShiftZ (double z, SphericalExpansion<Regular,Vector<Complex>,Complex> & target);
-  template NGS_DLL_HEADER void SphericalExpansion<Singular,Vector<Complex>,Complex> :: ShiftZ (double z, SphericalExpansion<Regular,Vector<Complex>,Complex> & target);
-  template NGS_DLL_HEADER void SphericalExpansion<Singular,Vector<Complex>,Complex> :: ShiftZ (double z, SphericalExpansion<Singular,Vector<Complex>,Complex> & target);
-  template NGS_DLL_HEADER void SphericalExpansion<Regular,Vector<Complex32>,Complex> :: ShiftZ (double z, SphericalExpansion<Regular,Vector<Complex32>,Complex> & target);
-  template NGS_DLL_HEADER void SphericalExpansion<Singular,Vector<Complex32>,Complex> :: ShiftZ (double z, SphericalExpansion<Regular,Vector<Complex32>,Complex> & target);
-  template NGS_DLL_HEADER void SphericalExpansion<Singular,Vector<Complex32>,Complex> :: ShiftZ (double z, SphericalExpansion<Singular,Vector<Complex32>,Complex> & target);
+  template void SphericalExpansion<Regular,Vector<Complex>,Complex> :: ShiftZ (double z, SphericalExpansion<Regular,Vector<Complex>,Complex> & target);
+  template void SphericalExpansion<Singular,Vector<Complex>,Complex> :: ShiftZ (double z, SphericalExpansion<Regular,Vector<Complex>,Complex> & target);
+  template void SphericalExpansion<Singular,Vector<Complex>,Complex> :: ShiftZ (double z, SphericalExpansion<Singular,Vector<Complex>,Complex> & target);
+  template void SphericalExpansion<Regular,Vector<Complex32>,Complex> :: ShiftZ (double z, SphericalExpansion<Regular,Vector<Complex32>,Complex> & target);
+  template void SphericalExpansion<Singular,Vector<Complex32>,Complex> :: ShiftZ (double z, SphericalExpansion<Regular,Vector<Complex32>,Complex> & target);
+  template void SphericalExpansion<Singular,Vector<Complex32>,Complex> :: ShiftZ (double z, SphericalExpansion<Singular,Vector<Complex32>,Complex> & target);
 
 
 
@@ -960,7 +960,7 @@ namespace ngsfmm
 
   template void besseljs3d (int, double, double, SliceVector<double>, SliceVector<double>);
   template void besseljs3d (int, float, double, SliceVector<float>, SliceVector<float>);
-  template void besseljs3d (int, Complex, double, SliceVector<Complex>, SliceVector<Complex>);
+  template NGS_DLL_HEADER void besseljs3d (int, Complex, double, SliceVector<Complex>, SliceVector<Complex>);
   template void besseljs3d (int, Complex32, double, SliceVector<Complex32>, SliceVector<Complex32>);
 
 

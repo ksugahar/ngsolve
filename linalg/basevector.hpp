@@ -801,7 +801,7 @@ namespace ngla
   extern NGS_DLL_HEADER BlockVector & dynamic_cast_BlockVector (BaseVector & x);
   extern NGS_DLL_HEADER const BlockVector & dynamic_cast_BlockVector (const BaseVector & x);
 
-  class BlockVector : public BaseVector
+  class NGS_DLL_HEADER BlockVector : public BaseVector
   {
     Array<shared_ptr<BaseVector>> vecs;
     BitArray ispar;

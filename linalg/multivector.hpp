@@ -21,7 +21,7 @@ namespace ngla {
   class BaseMatrix;
 
   
-  class MultiVectorExpr
+  class NGS_DLL_HEADER MultiVectorExpr
   {
   public:
     virtual ~MultiVectorExpr() { ; }
@@ -36,7 +36,7 @@ namespace ngla {
   };
 
   
-  class MultiVector : public MultiVectorExpr
+  class NGS_DLL_HEADER MultiVector : public MultiVectorExpr
   {
   protected:
     shared_ptr<BaseVector> refvec;
@@ -179,7 +179,7 @@ namespace ngla {
   template <class T>
   void MultAdd (const BaseMatrix & mat, FlatVector<T> s, const MultiVector & x, MultiVector & y);
   
-  class MatMultiVecExpr : public MultiVectorExpr
+  class NGS_DLL_HEADER MatMultiVecExpr : public MultiVectorExpr
   {
     shared_ptr<BaseMatrix> mat;
     shared_ptr<MultiVector> vec;

@@ -23,7 +23,7 @@ namespace ngcomp
     PotentialSmootherType potential_smoother;
   };
 
-  class HCurlAMG : public Preconditioner
+  class NGS_DLL_HEADER HCurlAMG : public Preconditioner
   {
   protected:
     shared_ptr<BitArray> freedofs;
@@ -70,7 +70,7 @@ namespace ngcomp
   };
 
 
-  class APhiHCurlAMG : public HCurlAMG
+  class NGS_DLL_HEADER APhiHCurlAMG : public HCurlAMG
   {
     shared_ptr<BilinearForm> bfa;
   public:

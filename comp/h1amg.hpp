@@ -60,7 +60,7 @@ namespace ngcomp
 
 
   template <class SCAL>
-  class H1AMG_Preconditioner : public Preconditioner
+  class NGS_DLL_HEADER H1AMG_Preconditioner : public Preconditioner
   {
     shared_ptr<BitArray> freedofs;
     shared_ptr<H1AMG_Matrix<SCAL>> mat;

@@ -174,7 +174,7 @@ namespace ngcomp
 
 
 
-  class ComponentLinearForm : public LinearForm
+  class NGS_DLL_HEADER ComponentLinearForm : public LinearForm
   {
     shared_ptr<LinearForm> base_lf;
     int comp;

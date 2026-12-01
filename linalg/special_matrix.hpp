@@ -247,7 +247,7 @@ namespace ngla
   };
 
 
-  class BlockMatrix : public BaseMatrix
+  class NGS_DLL_HEADER BlockMatrix : public BaseMatrix
   {
     Array<Array<shared_ptr<BaseMatrix>>> mats;
     size_t h, w;
@@ -282,7 +282,7 @@ namespace ngla
 
 
   
-  class BaseMatrixFromVector : public BaseMatrix
+  class NGS_DLL_HEADER BaseMatrixFromVector : public BaseMatrix
   {
     shared_ptr<BaseVector> vec;
 
@@ -299,7 +299,7 @@ namespace ngla
   };
 
 
-  class BaseMatrixFromMultiVector : public BaseMatrix
+  class NGS_DLL_HEADER BaseMatrixFromMultiVector : public BaseMatrix
   {
     shared_ptr<MultiVector> vec;
 
@@ -337,7 +337,7 @@ namespace ngla
 
 
 
-  class LoggingMatrix : public BaseMatrix
+  class NGS_DLL_HEADER LoggingMatrix : public BaseMatrix
   {
     shared_ptr<BaseMatrix> mat;
     string label;

@@ -846,7 +846,7 @@ namespace ngcomp
 
 
 
-  class ComponentBilinearForm : public BilinearForm
+  class NGS_DLL_HEADER ComponentBilinearForm : public BilinearForm
   {
     shared_ptr<BilinearForm> base_blf;
     int comp; // , ncomp;

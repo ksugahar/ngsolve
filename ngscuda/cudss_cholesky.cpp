@@ -9,6 +9,7 @@
 #include <mutex>
 #include <sstream>
 #include "cudss_cholesky.hpp"
+#include "cudss_device_csr.hpp"
 #include <cudss.h>
 
 #ifdef _WIN32
@@ -512,6 +513,58 @@ namespace ngla
   {
     if (n > size_t(INT_MAX) || nnz > size_t(INT_MAX))
       throw Exception ("CuDSSCholesky: n = " + ToString(n) + ", nnz = " + ToString(nnz) + " exceed int32");
+  }
+
+  void SolveAssembledDeviceCsr (int n, int nnz, const int * rows, const int * cols,
+                                const double * values, const double * rhs, double * solution)
+  {
+    const auto & api = Api();
+    struct SolveState
+    {
+      const CuDSSApi & api;
+      cudssHandle_t handle = nullptr;
+      cudssConfig_t config = nullptr;
+      cudssData_t data = nullptr;
+      cudssMatrix_t matrix = nullptr, right = nullptr, result = nullptr;
+
+      ~SolveState()
+      {
+        if (result) api.MatrixDestroy(result);
+        if (right) api.MatrixDestroy(right);
+        if (matrix) api.MatrixDestroy(matrix);
+        if (data) api.DataDestroy(handle, data);
+        if (config) api.ConfigDestroy(config);
+        if (handle) api.Destroy(handle);
+      }
+    };
+    SolveState state{api};
+    Check (api.Create(&state.handle), "create assembled solver");
+    Check (api.ConfigCreate(&state.config), "create assembled configuration");
+    Check (api.DataCreate(state.handle, &state.data), "create assembled factor data");
+    Check (api.MatrixCreateCsr(&state.matrix, n, n, nnz, const_cast<int*>(rows), nullptr,
+                               const_cast<int*>(cols), const_cast<double*>(values),
+                               CUDSS_R_32I, CUDSS_R_32I, CUDSS_R_64F, CUDSS_MTYPE_SPD,
+                               CUDSS_MVIEW_LOWER, CUDSS_BASE_ZERO), "create assembled CSR descriptor");
+    Check (api.MatrixCreateDn(&state.right, n, 1, n, const_cast<double*>(rhs),
+                              CUDSS_R_64F, CUDSS_LAYOUT_COL_MAJOR), "create assembled RHS descriptor");
+    Check (api.MatrixCreateDn(&state.result, n, 1, n, solution,
+                              CUDSS_R_64F, CUDSS_LAYOUT_COL_MAJOR), "create assembled solution descriptor");
+    const auto execute = [&](cudssPhase_t phase, const char * label)
+    {
+      Check (api.Execute(state.handle, phase, state.config, state.data,
+                         state.matrix, state.result, state.right), label);
+      CheckCuda (cudaStreamSynchronize(nullptr), label);
+    };
+    execute(CUDSS_PHASE_ANALYSIS, "analyze assembled CSR");
+    execute(CUDSS_PHASE_FACTORIZATION, "factor assembled CSR");
+    int info = 0;
+    size_t written = 0;
+    Check (api.DataGet(state.handle, state.data, CUDSS_DATA_INFO, &info, sizeof(info), &written),
+           "get assembled factor status");
+    CheckCuda (cudaStreamSynchronize(nullptr), "get assembled factor status");
+    if (info != 0)
+      throw Exception ("CuDSSCholesky: assembled factorization failed at minor " + ToString(info));
+    execute(CUDSS_PHASE_SOLVE, "solve assembled CSR");
   }
 
   CuDSSCholesky :: CuDSSCholesky (const SparseMatrixTM<double> & mat, shared_ptr<BitArray> freedofs,

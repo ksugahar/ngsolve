@@ -136,7 +136,7 @@ namespace ngcomp
   };
 
 
-  class VectorH1FESpace : public CompoundFESpaceAllSame
+  class NGS_DLL_HEADER VectorH1FESpace : public CompoundFESpaceAllSame
   {
   public:
     VectorH1FESpace (shared_ptr<MeshAccess> ama, const Flags & flags, 

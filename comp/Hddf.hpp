@@ -13,7 +13,7 @@ namespace ngcomp
   // class HDivDivFacetSpace;
   // class HDivDivFacetElement; // forward declaration
 
-  class HDivDivFacetSpace : public FESpace
+  class NGS_DLL_HEADER HDivDivFacetSpace : public FESpace
   {
   private:
     int order;

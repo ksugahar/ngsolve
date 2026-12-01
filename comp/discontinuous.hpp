@@ -25,7 +25,7 @@ namespace ngcomp
     bool SupportsVB (VorB checkvb) const override { return checkvb == own && diffop->SupportsVB(checkvb); }
   };
 
-  class DiscontinuousFESpace : public FESpace
+  class NGS_DLL_HEADER DiscontinuousFESpace : public FESpace
   {
   protected:
     Array<DofId> first_element_dof; 

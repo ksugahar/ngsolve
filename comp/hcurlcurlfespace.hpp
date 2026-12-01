@@ -15,7 +15,7 @@ namespace ngfem { template <ELEMENT_TYPE ET> class HCurlCurlFE; }
 namespace ngcomp
 {
 
-  class HCurlCurlFESpace : public FESpace
+  class NGS_DLL_HEADER HCurlCurlFESpace : public FESpace
   {
     size_t ndof;
     Array<int> first_facet_dof;

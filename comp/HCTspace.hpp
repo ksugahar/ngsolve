@@ -5,7 +5,7 @@
 
 namespace ngcomp
 {
-  class HCT_FESpace : public FESpace
+  class NGS_DLL_HEADER HCT_FESpace : public FESpace
   { 
   protected:
     int order;

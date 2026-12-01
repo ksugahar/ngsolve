@@ -7,7 +7,7 @@
 namespace ngcomp
 {
 
-  class H1LumpingFESpace : public FESpace
+  class NGS_DLL_HEADER H1LumpingFESpace : public FESpace
   {
     size_t nvert, nedge, nface;
   public:

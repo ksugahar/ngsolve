@@ -5,7 +5,7 @@
 
 namespace ngcomp
 {
-  class GlobalSpace : public FESpace
+  class NGS_DLL_HEADER GlobalSpace : public FESpace
   {
   protected:
     shared_ptr<CoefficientFunction> basis;

@@ -163,7 +163,7 @@ namespace ngfem
 namespace ngcomp
 {
   
-  class JKM_FESpace : public FESpace
+  class NGS_DLL_HEADER JKM_FESpace : public FESpace
   { 
   protected:
     int order;

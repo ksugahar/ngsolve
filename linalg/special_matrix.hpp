@@ -47,12 +47,12 @@ namespace ngla
     VecFormat RowFormat () const override { return VecFormat(width); }
     VecFormat ColFormat () const override { return VecFormat(ind.Size()); }
 
-    virtual void Mult (const BaseVector & x, BaseVector & y) const override;
-    virtual void MultTrans (const BaseVector & x, BaseVector & y) const override;
+    NGS_DLL_HEADER virtual void Mult (const BaseVector & x, BaseVector & y) const override;
+    NGS_DLL_HEADER virtual void MultTrans (const BaseVector & x, BaseVector & y) const override;
 
-    virtual void MultAdd (double s, const BaseVector & x, BaseVector & y) const override;
-    virtual void MultTransAdd (double s, const BaseVector & x, BaseVector & y) const override;
-    virtual shared_ptr<BaseSparseMatrix> CreateSparseMatrix() const override;
+    NGS_DLL_HEADER virtual void MultAdd (double s, const BaseVector & x, BaseVector & y) const override;
+    NGS_DLL_HEADER virtual void MultTransAdd (double s, const BaseVector & x, BaseVector & y) const override;
+    NGS_DLL_HEADER virtual shared_ptr<BaseSparseMatrix> CreateSparseMatrix() const override;
     FlatArray<size_t> GetIndices() const { return ind; }
 
     NGS_DLL_HEADER shared_ptr<BaseMatrix> CreateDeviceMatrix () const override;
@@ -78,12 +78,12 @@ namespace ngla
 
     auto GetRange() const { return range; }
     
-    virtual void Mult (const BaseVector & x, BaseVector & y) const override;
-    virtual void MultTrans (const BaseVector & x, BaseVector & y) const override;
+    NGS_DLL_HEADER virtual void Mult (const BaseVector & x, BaseVector & y) const override;
+    NGS_DLL_HEADER virtual void MultTrans (const BaseVector & x, BaseVector & y) const override;
 
-    virtual void MultAdd (double s, const BaseVector & x, BaseVector & y) const override;
-    virtual void MultTransAdd (double s, const BaseVector & x, BaseVector & y) const override;
-    virtual shared_ptr<BaseSparseMatrix> CreateSparseMatrix() const override;    
+    NGS_DLL_HEADER virtual void MultAdd (double s, const BaseVector & x, BaseVector & y) const override;
+    NGS_DLL_HEADER virtual void MultTransAdd (double s, const BaseVector & x, BaseVector & y) const override;
+    NGS_DLL_HEADER virtual shared_ptr<BaseSparseMatrix> CreateSparseMatrix() const override;
 
     NGS_DLL_HEADER shared_ptr<BaseMatrix> CreateDeviceMatrix () const override;
   };

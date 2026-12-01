@@ -26,14 +26,15 @@ jobs:
     defaults:
       run:
         shell: pwsh
-    env:
-      JOB_ROOT: ${{ runner.temp }}/ngsolve-${{ github.run_id }}-${{ github.run_attempt }}-cpu
     steps:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
         with:
           fetch-depth: 0
           submodules: recursive
           persist-credentials: false
+      - name: Set job directory
+        run: |
+          "JOB_ROOT=$env:RUNNER_TEMP/ngsolve-$env:GITHUB_RUN_ID-$env:GITHUB_RUN_ATTEMPT-cpu" >> $env:GITHUB_ENV
       - name: Build CPU pair
         run: |
           & tools/radia_fork/build_wheels.ps1 -Netgen ./external_dependencies/netgen -NGSolve . -Job "$env:JOB_ROOT/build" -Out "$env:JOB_ROOT/wheels" -IntermediatePrivacyScan
@@ -68,14 +69,15 @@ jobs:
     defaults:
       run:
         shell: pwsh
-    env:
-      JOB_ROOT: ${{ runner.temp }}/ngsolve-${{ github.run_id }}-${{ github.run_attempt }}-cuda
     steps:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
         with:
           fetch-depth: 0
           submodules: recursive
           persist-credentials: false
+      - name: Set job directory
+        run: |
+          "JOB_ROOT=$env:RUNNER_TEMP/ngsolve-$env:GITHUB_RUN_ID-$env:GITHUB_RUN_ATTEMPT-cuda" >> $env:GITHUB_ENV
       - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
         with:
           name: netgen-cpu-${{ github.sha }}-${{ github.run_attempt }}

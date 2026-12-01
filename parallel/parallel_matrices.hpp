@@ -67,7 +67,7 @@ namespace ngla
   }
 
   
-  class ParallelMatrix : public BaseMatrix
+  class NGS_DLL_HEADER ParallelMatrix : public BaseMatrix
   {
     shared_ptr<BaseMatrix> mat;
     shared_ptr<ParallelDofs> row_paralleldofs, col_paralleldofs;

@@ -8,7 +8,7 @@
 /* Date:   3. Aug. 2026                                              */
 /*********************************************************************/
 
-#include "../include/ngs_stdcpp_include.hpp"
+#include <ngs_stdcpp_include.hpp>
 #include <string>
 
 // the tinybla kernel source (tinybla.h in the source tree),

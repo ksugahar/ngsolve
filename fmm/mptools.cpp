@@ -1152,6 +1152,8 @@ namespace ngsfmm
 
   
 
+  template class RegularMLExpansion<Complex>;
+
   template class SingularMLExpansion<Complex>;
   template class SingularMLExpansion<Vec<3,Complex>>;
 

@@ -748,7 +748,7 @@ namespace ngla
   /* ************************** Scale ************************* */
 
   template <typename TSCAL>
-  class VScaleMatrix : public BaseMatrix
+  class NGS_DLL_HEADER VScaleMatrix : public BaseMatrix
   {
     const BaseMatrix & bm;
     shared_ptr<BaseMatrix> spbm;

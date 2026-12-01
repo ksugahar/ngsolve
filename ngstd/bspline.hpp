@@ -50,7 +50,7 @@ namespace ngstd
     // NGS_DLL_HEADER SIMD<Complex> operator() (SIMD<Complex> x) const;
     
     int GetOrder() const { return order; }
-    friend ostream & operator<< (ostream & ost, const BSpline & sp);
+    friend NGS_DLL_HEADER ostream & operator<< (ostream & ost, const BSpline & sp);
   };
 
   extern NGS_DLL_HEADER ostream & operator<< (ostream & ost, const BSpline & sp);
@@ -107,7 +107,7 @@ namespace ngstd
 
     NGS_DLL_HEADER SIMD<double> operator() (SIMD<double> x, SIMD<double> y) const;
 
-    friend ostream & operator<< (ostream & ost, const BSpline2D & sp);
+    friend NGS_DLL_HEADER ostream & operator<< (ostream & ost, const BSpline2D & sp);
   };
   extern NGS_DLL_HEADER ostream & operator<< (ostream & ost, const BSpline2D & sp);
 

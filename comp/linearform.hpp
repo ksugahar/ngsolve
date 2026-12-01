@@ -211,7 +211,7 @@ namespace ngcomp
                                Vector<> apoint)
       : cf(acf), point(apoint) { }
     
-    SparseVector<double> Assemble() const;
+    NGS_DLL_HEADER SparseVector<double> Assemble() const;
   };
   
 

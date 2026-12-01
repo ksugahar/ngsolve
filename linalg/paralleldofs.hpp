@@ -105,7 +105,7 @@ namespace ngla
       return (dps.Size() > 0) ? min2(comm.Rank(), dps[0]) : comm.Rank();
     }
 
-    void EnumerateGlobally (shared_ptr<BitArray> freedofs, Array<int> & globnum, int & num_glob_dofs) const;
+    NGS_DLL_HEADER void EnumerateGlobally (shared_ptr<BitArray> freedofs, Array<int> & globnum, int & num_glob_dofs) const;
 
 
     template <typename T>
@@ -161,8 +161,8 @@ namespace ngla
     bool IsMasterDof (size_t localdof) const
     { return true; }
 
-    const BitArray & MasterDofs () const;
-    void EnumerateGlobally (shared_ptr<BitArray> freedofs, Array<int> & globnum, int & num_glob_dofs) const;
+    NGS_DLL_HEADER const BitArray & MasterDofs () const;
+    NGS_DLL_HEADER void EnumerateGlobally (shared_ptr<BitArray> freedofs, Array<int> & globnum, int & num_glob_dofs) const;
     
     template <typename T>
     void ReduceDofData (FlatArray<T> data, NG_MPI_Op op) const { ; }

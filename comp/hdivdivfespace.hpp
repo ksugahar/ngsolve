@@ -12,7 +12,7 @@ namespace ngcomp
 
   typedef size_t index_edge;
 
-  class HDivDivFESpace : public FESpace
+  class NGS_DLL_HEADER HDivDivFESpace : public FESpace
   {
     // size_t ndof;
     Array<int> first_facet_dof;

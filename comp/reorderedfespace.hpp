@@ -19,7 +19,7 @@ namespace ngcomp
 
  // A reordered wrapper class for fespaces
 
-  class ReorderedFESpace : public FESpace
+  class NGS_DLL_HEADER ReorderedFESpace : public FESpace
   {
   protected:
     Array<DofId> dofmap;

@@ -115,7 +115,7 @@ namespace ngcomp
   };
 
   template<typename TSCAL>
-  class QuasiPeriodicFESpace : public PeriodicFESpace
+  class NGS_DLL_HEADER QuasiPeriodicFESpace : public PeriodicFESpace
   {
     shared_ptr<Array<TSCAL>> factors;
     Array<TSCAL> dof_factors;

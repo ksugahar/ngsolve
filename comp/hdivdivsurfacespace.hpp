@@ -14,7 +14,7 @@
 namespace ngcomp
 {
   
-  class HDivDivSurfaceSpace : public FESpace
+  class NGS_DLL_HEADER HDivDivSurfaceSpace : public FESpace
   {
   private:
     int nfa;

@@ -12,7 +12,7 @@
 namespace ngcomp
 {
 
-  class IntegrationRuleSpace : public FESpace
+  class NGS_DLL_HEADER IntegrationRuleSpace : public FESpace
   {
     Array<int> firsteldof;
   public:
@@ -29,7 +29,7 @@ namespace ngcomp
   };
 
 
-  class IntegrationRuleSpaceSurface : public FESpace
+  class NGS_DLL_HEADER IntegrationRuleSpaceSurface : public FESpace
   {
     Array<int> firsteldof;
   public:

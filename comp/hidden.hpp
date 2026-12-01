@@ -15,7 +15,7 @@ namespace ngcomp
 
  // Hide all dofs of a space 
 
-  class HiddenFESpace : public FESpace
+  class NGS_DLL_HEADER HiddenFESpace : public FESpace
   {
   protected:
     shared_ptr<FESpace> space;

@@ -12,7 +12,7 @@
 namespace ngcomp
 {
 
-  class PlateauFESpace : public CompressedFESpace
+  class NGS_DLL_HEADER PlateauFESpace : public CompressedFESpace
   {
   protected:
     Array<Region> plateaus;

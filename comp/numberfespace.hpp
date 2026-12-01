@@ -12,7 +12,7 @@
 namespace ngcomp
 {
 
-  class NumberFESpace : public FESpace
+  class NGS_DLL_HEADER NumberFESpace : public FESpace
   {
   public:
     NumberFESpace (shared_ptr<MeshAccess> ama, const Flags & flags, bool checkflags=false);

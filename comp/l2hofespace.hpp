@@ -326,7 +326,7 @@ namespace ngcomp
 
 
 
-  class TangentialSurfaceL2FESpace : public CompoundFESpace
+  class NGS_DLL_HEADER TangentialSurfaceL2FESpace : public CompoundFESpace
   {
     bool piola;
   public:

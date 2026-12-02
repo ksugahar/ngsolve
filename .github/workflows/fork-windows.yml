@@ -46,7 +46,7 @@ jobs:
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
           $python = "$out/Scripts/python.exe"
           $wheels = @(Get-ChildItem "$env:JOB_ROOT/wheels/wheelhouse/*.whl")
-          & $python -I -m pip install @($wheels.FullName) pytest==9.2.0 scipy==1.18.1 numpy==2.5.5 mkl==2026.2.1
+          & $python -I -m pip install @($wheels.FullName) pytest==9.2.0 scipy==1.18.1 numpy==2.5.5 ngsolve-openblas==0.3.33
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
           & $python -I -m pip check
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
@@ -70,7 +70,7 @@ jobs:
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
           $python = "$out/Scripts/python.exe"
           $wheels = @(Get-ChildItem "$env:JOB_ROOT/wheels-stock/wheelhouse/*.whl")
-          & $python -I -m pip install @($wheels.FullName) pytest==9.2.0 scipy==1.18.1 numpy==2.5.5 mkl==2026.2.1
+          & $python -I -m pip install @($wheels.FullName) pytest==9.2.0 scipy==1.18.1 numpy==2.5.5 ngsolve-openblas==0.3.33
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
           & $python -I -B -u -X faulthandler ../../tools/radia_fork/check-windows-upstream.py $out --stock
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
@@ -148,7 +148,7 @@ jobs:
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
           $python = "$out/Scripts/python.exe"
           $wheels = @(Get-ChildItem "$env:JOB_ROOT/wheels/wheelhouse/*.whl")
-          & $python -I -m pip install @($wheels.FullName) pytest==9.2.0 scipy==1.18.1 numpy==2.5.5 mkl==2026.2.1
+          & $python -I -m pip install @($wheels.FullName) pytest==9.2.0 scipy==1.18.1 numpy==2.5.5 ngsolve-openblas==0.3.33
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
           & $python -I -m pip check
           if ($LASTEXITCODE) { exit $LASTEXITCODE }

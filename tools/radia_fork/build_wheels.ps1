@@ -1,5 +1,5 @@
 # Build the netgen-mesher and ngsolve pybind11 wheels of the forks for one
-# Python version on Windows (MKL single dynamic library from the mkl wheel;
+# Python version on Windows (upstream OpenBLAS;
 # -Cuda adds ngscuda for sm_80+ with the CUDA runtime from exact-version pip
 # packages). Nothing is uploaded: wheels go to <Out>\wheelhouse, with receipt.json.
 #
@@ -12,7 +12,6 @@ param(
   [Parameter(Mandatory)] [string] $Out,
   [string] $Python = "C:\Program Files\Python312\python.exe",
   [int] $Cores = 8,
-  [string] $MklVersion = "2026.2.1",
   [switch] $Cuda,
   [switch] $Stock,
   [switch] $IntermediatePrivacyScan,
@@ -50,7 +49,7 @@ $env:TMP = $env:TEMP
 New-Item -ItemType Directory -Force $env:TEMP | Out-Null
 
 function G([string]$repo) { $o = & git.exe -C $repo @args; if ($LASTEXITCODE) { throw "git failed in ${repo}: $args" }; $o }
-$receipt = [ordered]@{ lane = $(if ($Cuda) { "pybind11-cuda-mkl" } else { "pybind11-cpu-mkl" }); mkl = $MklVersion }
+$receipt = [ordered]@{ lane = $(if ($Cuda) { "pybind11-cuda-openblas" } else { "pybind11-cpu-openblas" }) }
 foreach ($r in @{netgen = $Netgen; ngsolve = $NGSolve}.GetEnumerator()) {
   $receipt[$r.Key] = [ordered]@{ head = (G $r.Value rev-parse HEAD); clean = -not (G $r.Value status --porcelain --ignore-submodules=none) }
   if (-not $receipt[$r.Key].clean) { throw "$($r.Key) checkout is not clean" } }
@@ -79,7 +78,7 @@ $py = "$Job\venv\Scripts\python.exe"
 $env:PATH = "$Job\venv\Scripts;$env:PATH"
 # the build wheels (netgen-occt-devel, mkl-devel) install their CMake packages into the venv
 $env:CMAKE_PREFIX_PATH = "$Job/venv".Replace('\','/')
-Step "tools" { & $py -m pip install -q build delvewheel "scikit-build-core>=0.11" pybind11-stubgen cmake==3.31.10 ninja==1.13.2 numpy "mkl==$MklVersion" "mkl-devel==$MklVersion" }
+Step "tools" { & $py -m pip install -q build delvewheel "scikit-build-core>=0.11" pybind11-stubgen cmake==3.31.10 ninja==1.13.2 numpy ngsolve-openblas==0.3.33 }
 $ninja = (Get-Item -LiteralPath "$Job/venv/Scripts/ninja.exe").FullName.Replace('\','/')
 $ninjaArg = "-Ccmake.define.CMAKE_MAKE_PROGRAM=$ninja"
 $Dist = "$Job\dist"
@@ -123,13 +122,8 @@ if ($NetgenWheel) {
 }
 Step "netgen install" { & $py -m pip install --no-deps (Get-ChildItem "$Wh\${netgenName}-*.whl").FullName }
 
-# ngsolve: MKL single dynamic library, loaded from the mkl wheel at import
-$mklMajor = [int]$MklVersion.Split(".")[0]
-$env:NGSOLVE_BLAS_REQUIREMENT = "mkl>=$mklMajor,<$($mklMajor + 1)"   # a range, so Radia's own MKL pin can coexist
-$mklRoot = "$Job/venv/Library".Replace('\','/')
-$mklLapack = (Get-ChildItem -LiteralPath $mklRoot -Recurse -Filter mkl_rt.lib | Select-Object -First 1).FullName
-if (!$mklLapack) { throw "MKL LAPACK import library missing" }
-$mklLapack = $mklLapack.Replace('\','/')
+# Use the BLAS/LAPACK provider selected by the upstream superbuild.
+Remove-Item Env:NGSOLVE_BLAS_REQUIREMENT -ErrorAction SilentlyContinue
 $cudaArgs = @("-Ccmake.define.USE_CUDA=OFF")
 $cudaExclude = @()
 $env:NGSOLVE_EXTRA_REQUIREMENTS = ""   # never inherited from the caller
@@ -152,11 +146,11 @@ if ($Cuda) {
 }
 Push-Location $NGSolve
 try {
-  Step "ngsolve wheel" { & $py -m build --wheel --no-isolation --outdir $Dist $ninjaArg "-Cbuild-dir=$Job/b-ngsolve" "-Ccmake.define.USE_CCACHE=OFF" "-Ccmake.define.USE_MKL=OFF" "-Ccmake.define.USE_LAPACK=ON" "-Ccmake.define.LAPACK_LIBRARIES=$mklLapack" "-Ccmake.define.USE_UMFPACK=ON" "-Ccmake.define.BUILD_UMFPACK=ON" "-Ccmake.define.Python3_EXECUTABLE=$($py.Replace('\','/'))" @cudaArgs . }
+  Step "ngsolve wheel" { & $py -m build --wheel --no-isolation --outdir $Dist $ninjaArg "-Cbuild-dir=$Job/b-ngsolve" "-Ccmake.define.USE_CCACHE=OFF" "-Ccmake.define.USE_MKL=OFF" "-Ccmake.define.USE_LAPACK=ON" "-Ccmake.define.USE_UMFPACK=ON" "-Ccmake.define.BUILD_UMFPACK=ON" "-Ccmake.define.Python3_EXECUTABLE=$($py.Replace('\','/'))" @cudaArgs . }
 } finally { Pop-Location }
 $ngsWheel = @(Get-ChildItem "$Dist\${ngsolveName}-*.whl")
 if ($ngsWheel.Count -ne 1) { throw "expected one ngsolve_radia wheel in $Dist, found $($ngsWheel.Count)" }
-Repair-Wheel $ngsWheel[0] (@("--ignore-existing", "--namespace-pkg", "netgen;netgen.libs;netgen.include", "--exclude", "nglib.dll", "--exclude", "ngcore.dll", "--exclude", "TK*.dll", "--exclude", "mkl_*.dll", "--exclude", "libiomp5md.dll") + $cudaExclude)
+Repair-Wheel $ngsWheel[0] (@("--ignore-existing", "--namespace-pkg", "netgen;netgen.libs;netgen.include", "--exclude", "nglib.dll", "--exclude", "ngcore.dll", "--exclude", "TK*.dll", "--exclude", "libopenblas*.dll") + $cudaExclude)
 
 # no NVIDIA library may be bundled into a repaired wheel
 Add-Type -AssemblyName System.IO.Compression.FileSystem

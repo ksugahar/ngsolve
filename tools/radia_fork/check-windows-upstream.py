@@ -38,9 +38,11 @@ assert limits.job_memory==8<<30
 from collections import defaultdict
 import ngsolve as ng
 import pytest
+from ngsolve.solvers import mkl_pardiso
 
 ng.SetNumThreads(1)
-if not ng.config.USE_UMFPACK or ng.config.USE_MKL:
+if (not ng.config.USE_UMFPACK or not ng.config.USE_NGSOLVE_OPENBLAS
+        or ng.config.USE_MKL or mkl_pardiso._pardiso is not None):
     raise RuntimeError("Expected UMFPACK and no compiled MKL PARDISO backend")
 stock = sys.argv[2] == "--stock"
 baseline = json.loads(Path(__file__).with_name("windows-upstream-baseline.json").read_text(encoding="utf-8"))

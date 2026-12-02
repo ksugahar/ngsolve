@@ -612,7 +612,7 @@ namespace ngcomp
     docu.Arg("coarseflags") = "{}\n"
       "  flags for coarse preconditioner";
     docu.Arg("inverse") = "sparsecholesky\n"
-      "  inverse type for the wirebasket system, available: 'sparsecholesky', 'pardiso', 'hypre'";
+      "  inverse type for the wirebasket system, available: 'sparsecholesky', 'hypre'";
     
     return docu;    
   }

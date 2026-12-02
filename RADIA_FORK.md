@@ -12,3 +12,8 @@ Build the Windows pair with `tools/radia_fork/build_wheels.ps1` and the Linux
 pair with `tools/radia_fork/build_wheels.sh`. For offline Linux builds, set
 `UMFPACK_DIR` to the installed static SuiteSparse tree built against the
 same BLAS/LAPACK provider.
+
+## Fork divergences
+
+1. PARDISO is unavailable in the fork. MKL can supply dense BLAS and LAPACK,
+   and sparse direct solves use sparsecholesky or UMFPACK.

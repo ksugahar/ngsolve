@@ -2,7 +2,7 @@ name: NGSolve fork Windows qualification
 
 on:
   push:
-    branches: [radia/series-20261202]
+    branches: [radia/series-20261202b]
   workflow_dispatch:
 
 env:
@@ -46,11 +46,13 @@ jobs:
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
           $python = "$out/Scripts/python.exe"
           $wheels = @(Get-ChildItem "$env:JOB_ROOT/wheels/wheelhouse/*.whl")
-          & $python -I -m pip install @($wheels.FullName) pytest==9.2.0 scipy==1.18.1 numpy==2.5.5 ngsolve-openblas==0.3.33
+          & $python -I -m pip install @($wheels.FullName) pytest==9.2.0 scipy==1.18.1 numpy==2.5.5 mkl==2026.2.1
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
           & $python -I -m pip check
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
-          & $python -I -m pytest -q -p no:cacheprovider external_dependencies/netgen/tests/pytest/test_curved_prism.py
+          & $python -I -m pytest -q -p no:cacheprovider external_dependencies/netgen/tests/pytest/test_curved_prism.py tests/test_pardiso_unavailable.py
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          & $python -I -B tools/radia_fork/netgen-wheel-smoke.py "$out/wheel-smoke.json"
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
       - name: Build matching upstream pair
         run: |
@@ -61,6 +63,20 @@ jobs:
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
           git -C $stock submodule update --init --recursive
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          $topic = git log -1 --format=%H -- linalg/basematrix.cpp
+          $patch = "$env:JOB_ROOT/stock-policy.patch"
+          git show --format= --binary "--output=$patch" $topic -- comp/bddc.cpp linalg/basematrix.cpp linalg/python_linalg.cpp python/__init__.py python/solvers/mkl_pardiso.py
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          git -C $stock apply $patch
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          $metadata = Join-Path $stock 'tests/ngsolve_metadata.py'
+          $text = [IO.File]::ReadAllText($metadata)
+          $declaration = '            _OPENBLAS_REQUIREMENT,'
+          if (!$text.Contains($declaration)) { throw 'Stock dependency metadata changed' }
+          [IO.File]::WriteAllText($metadata, $text.Replace($declaration, '            "mkl==2026.2.1",'))
+          git -C $stock add -u
+          git -C $stock -c user.name=CI -c user.email=ci@users.noreply.github.com commit -m 'Match the oneMKL and PARDISO policy of the tested wheel'
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
           & tools/radia_fork/build_wheels.ps1 -Stock -Netgen "$stock/external_dependencies/netgen" -NGSolve $stock -Job "$env:JOB_ROOT/build-stock" -Out "$env:JOB_ROOT/wheels-stock" -IntermediatePrivacyScan
       - name: Measure stock upstream on the same broad suite
         working-directory: tests/pytest
@@ -70,7 +86,7 @@ jobs:
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
           $python = "$out/Scripts/python.exe"
           $wheels = @(Get-ChildItem "$env:JOB_ROOT/wheels-stock/wheelhouse/*.whl")
-          & $python -I -m pip install @($wheels.FullName) pytest==9.2.0 scipy==1.18.1 numpy==2.5.5 ngsolve-openblas==0.3.33
+          & $python -I -m pip install @($wheels.FullName) pytest==9.2.0 scipy==1.18.1 numpy==2.5.5 mkl==2026.2.1
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
           & $python -I -B -u -X faulthandler ../../tools/radia_fork/check-windows-upstream.py $out --stock
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
@@ -89,6 +105,12 @@ jobs:
             ${{ env.JOB_ROOT }}/cpu-check/upstream-comparison.json
             ${{ env.JOB_ROOT }}/stock-check/upstream-comparison.json
             ${{ env.JOB_ROOT }}/wheels-stock/receipt.json
+            ${{ env.JOB_ROOT }}/wheels-stock/pe-imports.json
+            ${{ env.JOB_ROOT }}/wheels/receipt.json
+            ${{ env.JOB_ROOT }}/wheels/pe-imports.json
+            ${{ env.JOB_ROOT }}/cpu-check/wheel-smoke.json
+            ${{ env.JOB_ROOT }}/cpu-check/ngsolve.xml
+            ${{ env.JOB_ROOT }}/stock-check/ngsolve.xml
           if-no-files-found: ignore
       - name: Stage Netgen wheel for CUDA
         run: |
@@ -148,7 +170,7 @@ jobs:
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
           $python = "$out/Scripts/python.exe"
           $wheels = @(Get-ChildItem "$env:JOB_ROOT/wheels/wheelhouse/*.whl")
-          & $python -I -m pip install @($wheels.FullName) pytest==9.2.0 scipy==1.18.1 numpy==2.5.5 ngsolve-openblas==0.3.33
+          & $python -I -m pip install @($wheels.FullName) pytest==9.2.0 scipy==1.18.1 numpy==2.5.5 mkl==2026.2.1
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
           & $python -I -m pip check
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
@@ -176,4 +198,7 @@ jobs:
             ${{ env.JOB_ROOT }}/cuda-check/matrix.json
             ${{ env.JOB_ROOT }}/cuda-check/solvers.json
             ${{ env.JOB_ROOT }}/cuda-check/residency.json
+            ${{ env.JOB_ROOT }}/cuda-check/ngsolve.xml
+            ${{ env.JOB_ROOT }}/wheels/receipt.json
+            ${{ env.JOB_ROOT }}/wheels/pe-imports.json
           if-no-files-found: error

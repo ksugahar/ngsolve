@@ -1,5 +1,5 @@
 # Build the netgen-mesher and ngsolve pybind11 wheels of the forks for one
-# Python version on Windows (upstream OpenBLAS;
+# Python version on Windows (oneMKL LP64;
 # -Cuda adds ngscuda for sm_80+ with the CUDA runtime from exact-version pip
 # packages). Nothing is uploaded: wheels go to <Out>\wheelhouse, with receipt.json.
 #
@@ -49,7 +49,7 @@ $env:TMP = $env:TEMP
 New-Item -ItemType Directory -Force $env:TEMP | Out-Null
 
 function G([string]$repo) { $o = & git.exe -C $repo @args; if ($LASTEXITCODE) { throw "git failed in ${repo}: $args" }; $o }
-$receipt = [ordered]@{ lane = $(if ($Cuda) { "pybind11-cuda-openblas" } else { "pybind11-cpu-openblas" }) }
+$receipt = [ordered]@{ lane = $(if ($Cuda) { "pybind11-cuda-mkl" } else { "pybind11-cpu-mkl" }) }
 foreach ($r in @{netgen = $Netgen; ngsolve = $NGSolve}.GetEnumerator()) {
   $receipt[$r.Key] = [ordered]@{ head = (G $r.Value rev-parse HEAD); clean = -not (G $r.Value status --porcelain --ignore-submodules=none) }
   if (-not $receipt[$r.Key].clean) { throw "$($r.Key) checkout is not clean" } }
@@ -78,7 +78,7 @@ $py = "$Job\venv\Scripts\python.exe"
 $env:PATH = "$Job\venv\Scripts;$env:PATH"
 # the build wheels (netgen-occt-devel, mkl-devel) install their CMake packages into the venv
 $env:CMAKE_PREFIX_PATH = "$Job/venv".Replace('\','/')
-Step "tools" { & $py -m pip install -q build delvewheel "scikit-build-core>=0.11" pybind11-stubgen cmake==3.31.10 ninja==1.13.2 numpy ngsolve-openblas==0.3.33 }
+Step "tools" { & $py -m pip install -q build delvewheel "scikit-build-core>=0.11" pybind11-stubgen cmake==3.31.10 ninja==1.13.2 numpy "mkl==2026.2.1" "mkl-devel==2026.2.1" }
 $ninja = (Get-Item -LiteralPath "$Job/venv/Scripts/ninja.exe").FullName.Replace('\','/')
 $ninjaArg = "-Ccmake.define.CMAKE_MAKE_PROGRAM=$ninja"
 $Dist = "$Job\dist"
@@ -125,8 +125,8 @@ if ($NetgenWheel) {
 }
 Step "netgen install" { & $py -m pip install --no-deps (Get-ChildItem "$Wh\${netgenName}-*.whl").FullName }
 
-# Use the BLAS/LAPACK provider selected by the upstream superbuild.
-Remove-Item Env:NGSOLVE_BLAS_REQUIREMENT -ErrorAction SilentlyContinue
+$env:NGSOLVE_BLAS_REQUIREMENT = "mkl==2026.2.1"
+$mklRoot = "$Job/venv/Library".Replace('\','/')
 $cudaArgs = @("-Ccmake.define.USE_CUDA=OFF")
 $cudaExclude = @()
 $env:NGSOLVE_EXTRA_REQUIREMENTS = ""   # never inherited from the caller
@@ -149,11 +149,11 @@ if ($Cuda) {
 }
 Push-Location $NGSolve
 try {
-  Step "ngsolve wheel" { & $py -m build --wheel --no-isolation --outdir $Dist $ninjaArg "-Cbuild-dir=$Job/b-ngsolve" "-Ccmake.define.USE_CCACHE=OFF" "-Ccmake.define.USE_MKL=OFF" "-Ccmake.define.USE_LAPACK=ON" "-Ccmake.define.USE_UMFPACK=ON" "-Ccmake.define.BUILD_UMFPACK=ON" "-Ccmake.define.Python3_EXECUTABLE=$($py.Replace('\','/'))" @cudaArgs . }
+  Step "ngsolve wheel" { & $py -m build --wheel --no-isolation --outdir $Dist $ninjaArg "-Cbuild-dir=$Job/b-ngsolve" "-Ccmake.define.USE_CCACHE=OFF" "-Ccmake.define.USE_MKL=ON" "-Ccmake.define.MKL_LINK=sdl" "-Ccmake.define.MKL_INTERFACE=lp64" "-Ccmake.define.MKL_ROOT=$mklRoot" "-Ccmake.define.USE_LAPACK=ON" "-Ccmake.define.USE_UMFPACK=ON" "-Ccmake.define.BUILD_UMFPACK=ON" "-Ccmake.define.Python3_EXECUTABLE=$($py.Replace('\','/'))" @cudaArgs . }
 } finally { Pop-Location }
 $ngsWheel = @(Get-ChildItem "$Dist\${ngsolveName}-*.whl")
 if ($ngsWheel.Count -ne 1) { throw "expected one ngsolve_radia wheel in $Dist, found $($ngsWheel.Count)" }
-Repair-Wheel $ngsWheel[0] (@("--ignore-existing", "--namespace-pkg", "netgen;netgen.libs;netgen.include", "--exclude", "nglib.dll", "--exclude", "ngcore.dll", "--exclude", "TK*.dll", "--exclude", "openblas.dll") + $cudaExclude)
+Repair-Wheel $ngsWheel[0] (@("--ignore-existing", "--namespace-pkg", "netgen;netgen.libs;netgen.include", "--exclude", "nglib.dll", "--exclude", "ngcore.dll", "--exclude", "TK*.dll", "--exclude", "mkl_*.dll", "--exclude", "libiomp5md.dll") + $cudaExclude)
 
 # no NVIDIA library may be bundled into a repaired wheel
 Add-Type -AssemblyName System.IO.Compression.FileSystem
@@ -161,6 +161,7 @@ foreach ($w in Get-ChildItem "$Wh\*.whl") {
   $z = [IO.Compression.ZipFile]::OpenRead($w.FullName)
   try { $bad = @($z.Entries | Where-Object { $_.Name -match '^(lib)?(cudss|cublas|cudart|nvrtc|nvcuda)[0-9A-Za-z_.-]*\.(dll|so)(\.[0-9.]+)?$' }) } finally { $z.Dispose() }
   if ($bad.Count) { throw "$($w.Name) bundles NVIDIA libraries: $($bad.Name -join ', ')" } }
+Step "verify PE imports" { & $py -I -B "$PSScriptRoot/check-wheel-imports.py" $Wh "$Out/pe-imports.json" }
 $receipt.wheels = @(Get-ChildItem "$Wh\*.whl" | ForEach-Object { [ordered]@{ name = $_.Name; sha256 = (Get-FileHash $_.FullName -Algorithm SHA256).Hash.ToLower() } })
 $receipt | ConvertTo-Json -Depth 4 | Set-Content "$Out\receipt.json"
 Write-Host "=== WHEELS_DONE $(Get-Date -Format o)"

@@ -5,7 +5,7 @@ assembly and CUDA solvers, and wheel build tooling. The Netgen gitlink names
 the matching Netgen fork revision.
 
 The wheels use upstream's Python bindings and SuiteSparse UMFPACK with upstream
-inverse selection. The Windows and x86-64 Linux builders use upstream OpenBLAS. The CUDA wheel consumes the same Netgen source as the
+inverse selection. The Windows builder uses oneMKL LP64. The Linux reference builder uses OpenBLAS on x86-64 and NVPL on aarch64. The CUDA wheel consumes the same Netgen source as the
 CPU wheel. Use GCC for Linux builds.
 
 Build the Windows pair with `tools/radia_fork/build_wheels.ps1` and the Linux

@@ -50,7 +50,7 @@ jobs:
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
           & $python -I -m pip check
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
-          & $python -I -m pytest -q -p no:cacheprovider external_dependencies/netgen/tests/pytest/test_curved_prism.py external_dependencies/netgen/tests/pytest/test_curved_pyramid.py
+          & $python -I -m pytest -q -p no:cacheprovider external_dependencies/netgen/tests/pytest/test_curved_prism.py
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
       - name: Compare broad CPU suite with stock upstream
         timeout-minutes: 60

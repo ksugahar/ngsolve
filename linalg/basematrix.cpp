@@ -22,14 +22,22 @@
 namespace ngla
 {
 
+  static void CheckInverseType (const string & name)
+  {
+    if (name == "pardiso" || name == "pardisospd")
+      throw Exception("PARDISO is unavailable. Select sparsecholesky or umfpack.");
+  }
+
   SymbolTable<BaseMatrix::T_INVCREATOR> BaseMatrix :: invcreators;
   void BaseMatrix :: RegisterInverseCreator(string name, T_INVCREATOR creator)
   {
+    CheckInverseType (name);
     invcreators.Set (name, creator);
   }
 
   void BaseMatrix :: SetDefaultInverseType (string name)
   {
+    CheckInverseType (name);
     default_inversetype = name;
   }
   
@@ -343,6 +351,7 @@ namespace ngla
 
   string BaseMatrix :: SetInverseType ( string ainversetype ) const
   {
+    CheckInverseType (ainversetype);
     auto old_invtype = GetInverseType();
     inversetype = ainversetype;
     return old_invtype;

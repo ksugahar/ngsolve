@@ -170,7 +170,7 @@ step "ngsolve wheel"
    -Ccmake.define.USE_CCACHE=OFF "${PY_ARGS[@]}" "${BLAS_ARGS[@]}" "${CUDA_ARGS[@]}" .)
 step "ngsolve linkage"
 # the libraries must come from the wheels, never from the build host
-SITE=$(find "$JOB/b-ngsolve" -name 'CMakeCache.txt' -exec grep -hE '^(BLAS|LAPACK)_[A-Za-z_]*LIBRAR[A-Z]*:' {} + | grep -E '/usr/lib|/lib64/' || true)
+SITE=$(find "$JOB/b-ngsolve" -name 'CMakeCache.txt' -exec grep -hE '^(BLAS|LAPACK)_[A-Za-z_]*LIBRAR[A-Z]*:' {} + | grep -E '(^[^=]*=|;)/(usr/)?lib(64)?/' || true)
 [ -z "$SITE" ] || { echo "ngsolve links a host BLAS/LAPACK: $SITE" >&2; exit 1; }
 step "ngsolve repair"
 "$PY" -m auditwheel repair --exclude 'libTK*' --exclude 'libngcore.so' --exclude 'libnglib.so' "${EXCLUDE[@]}" -w "$WH" "$DIST"/ngsolve_radia-*.whl

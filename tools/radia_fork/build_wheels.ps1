@@ -85,7 +85,7 @@ New-Item -ItemType Directory -Force -Path $Dist, $Wh | Out-Null
 Push-Location $Netgen
 try {
   Step "netgen requires" { & $py tests\utils.py --install-build-requires }
-  if (-not $NetgenWheel) { Step "netgen wheel" { & $py -m build --wheel --no-isolation --outdir $Dist $ninjaArg "-Cbuild-dir=$Job/b-netgen" "-Ccmake.define.USE_GUI=OFF" "-Ccmake.define.USE_CCACHE=OFF" "-Ccmake.define.RADIA_SPLIT_PYTHON=ON" . } }
+  if (-not $NetgenWheel) { Step "netgen wheel" { & $py -m build --wheel --no-isolation --outdir $Dist $ninjaArg "-Cbuild-dir=$Job/b-netgen" "-Ccmake.define.USE_GUI=OFF" "-Ccmake.define.USE_CCACHE=OFF" . } }
 } finally { Pop-Location }
 $ngWheel = @(Get-ChildItem "$Dist\netgen_mesher_radia-*.whl")
 if (-not $NetgenWheel -and $ngWheel.Count -ne 1) { throw "expected one netgen wheel in $Dist, found $($ngWheel.Count)" }
@@ -115,7 +115,7 @@ if ($NetgenWheel) {
   }
   Copy-Item -LiteralPath $NetgenWheel -Destination $Wh
 } else {
-  Repair-Wheel $ngWheel[0] @("--exclude", "TK*.dll", "--exclude", "nglib.dll", "--exclude", "ngcore.dll", "--exclude", "ngcore_python.dll")
+  Repair-Wheel $ngWheel[0] @("--exclude", "TK*.dll", "--exclude", "nglib.dll", "--exclude", "ngcore.dll")
 }
 Step "netgen install" { & $py -m pip install --no-deps (Get-ChildItem "$Wh\netgen_mesher_radia-*.whl").FullName }
 
@@ -123,6 +123,9 @@ Step "netgen install" { & $py -m pip install --no-deps (Get-ChildItem "$Wh\netge
 $mklMajor = [int]$MklVersion.Split(".")[0]
 $env:NGSOLVE_BLAS_REQUIREMENT = "mkl>=$mklMajor,<$($mklMajor + 1)"   # a range, so Radia's own MKL pin can coexist
 $mklRoot = "$Job/venv/Library".Replace('\','/')
+$mklLapack = (Get-ChildItem -LiteralPath "$mklRoot/lib" -Filter mkl_rt.lib | Select-Object -First 1).FullName
+if (!$mklLapack) { throw "MKL LAPACK import library missing" }
+$mklLapack = $mklLapack.Replace('\','/')
 $cudaArgs = @("-Ccmake.define.USE_CUDA=OFF")
 $cudaExclude = @()
 $env:NGSOLVE_EXTRA_REQUIREMENTS = ""   # never inherited from the caller
@@ -145,11 +148,11 @@ if ($Cuda) {
 }
 Push-Location $NGSolve
 try {
-  Step "ngsolve wheel" { & $py -m build --wheel --no-isolation --outdir $Dist $ninjaArg "-Cbuild-dir=$Job/b-ngsolve" "-Ccmake.define.USE_CCACHE=OFF" "-Ccmake.define.USE_MKL=ON" "-Ccmake.define.MKL_INTERFACE=lp64" "-Ccmake.define.MKL_ROOT=$mklRoot" "-Ccmake.define.Python3_EXECUTABLE=$($py.Replace('\','/'))" @cudaArgs . }
+  Step "ngsolve wheel" { & $py -m build --wheel --no-isolation --outdir $Dist $ninjaArg "-Cbuild-dir=$Job/b-ngsolve" "-Ccmake.define.USE_CCACHE=OFF" "-Ccmake.define.USE_MKL=OFF" "-Ccmake.define.USE_LAPACK=ON" "-Ccmake.define.LAPACK_LIBRARIES=$mklLapack" "-Ccmake.define.USE_UMFPACK=ON" "-Ccmake.define.BUILD_UMFPACK=ON" "-Ccmake.define.Python3_EXECUTABLE=$($py.Replace('\','/'))" @cudaArgs . }
 } finally { Pop-Location }
 $ngsWheel = @(Get-ChildItem "$Dist\ngsolve_radia-*.whl")
 if ($ngsWheel.Count -ne 1) { throw "expected one ngsolve_radia wheel in $Dist, found $($ngsWheel.Count)" }
-Repair-Wheel $ngsWheel[0] (@("--ignore-existing", "--namespace-pkg", "netgen;netgen.libs;netgen.include", "--exclude", "nglib.dll", "--exclude", "ngcore.dll", "--exclude", "ngcore_python.dll", "--exclude", "TK*.dll", "--exclude", "mkl_*.dll", "--exclude", "libiomp5md.dll") + $cudaExclude)
+Repair-Wheel $ngsWheel[0] (@("--ignore-existing", "--namespace-pkg", "netgen;netgen.libs;netgen.include", "--exclude", "nglib.dll", "--exclude", "ngcore.dll", "--exclude", "TK*.dll", "--exclude", "mkl_*.dll", "--exclude", "libiomp5md.dll") + $cudaExclude)
 
 # no NVIDIA library may be bundled into a repaired wheel
 Add-Type -AssemblyName System.IO.Compression.FileSystem

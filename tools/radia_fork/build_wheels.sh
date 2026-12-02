@@ -111,12 +111,10 @@ step "netgen repair"
 "$PY" "$NETGEN/tests/check_wheel_private_paths.py" "${PRIVACY_ARGS[@]}" "$WH"/netgen_mesher_radia-*.whl
 "$PY" -m pip install -q --no-deps "$WH"/netgen_mesher_radia-*.whl
 
-# direct ngsolve builds against the installed netgen-mesher: the ngsolve superbuild
-# would fetch SuiteSparse at build time (compute nodes are offline), and it resets
-# LAPACK_LIBRARIES. Linux wheels therefore carry no UMFPACK; requesting it raises.
+# Use upstream SuiteSparse discovery with the installed Netgen wheel.
 NG_CMAKE=$("$PY" -c "import netgen, os; print(os.path.join(os.path.dirname(netgen.__file__), 'cmake'))")
 # stubs need an installed ngsolve, which a direct build has not yet (Windows builds none either)
-DIRECT=(-Ccmake.define.USE_SUPERBUILD=OFF -Ccmake.define.Netgen_DIR="$NG_CMAKE" -Ccmake.define.USE_UMFPACK=OFF
+DIRECT=(-Ccmake.define.USE_SUPERBUILD=OFF -Ccmake.define.Netgen_DIR="$NG_CMAKE" -Ccmake.define.USE_UMFPACK=ON -Ccmake.define.UMFPACK_DIR="${UMFPACK_DIR:-}"
   -Ccmake.define.BUILD_STUB_FILES=OFF)
 case "$ARCH" in
   x86_64)
@@ -127,7 +125,7 @@ case "$ARCH" in
     # wheel's single dynamic library, or CMake picks whatever system BLAS it finds
     MKL_RT=$(ls "$JOB"/venv/lib/libmkl_rt.so.* | head -1)
     [ -f "$MKL_RT" ] || { echo "no libmkl_rt in $JOB/venv/lib" >&2; exit 1; }
-    BLAS_ARGS=("${DIRECT[@]}" -Ccmake.define.USE_MKL=ON -Ccmake.define.MKL_ROOT="$JOB/venv"
+    BLAS_ARGS=("${DIRECT[@]}" -Ccmake.define.USE_MKL=OFF -Ccmake.define.USE_LAPACK=ON
       -Ccmake.define.LAPACK_LIBRARIES="$MKL_RT")
     EXCLUDE=(--exclude 'libmkl_*' --exclude 'libiomp5.so') ;;
   aarch64)

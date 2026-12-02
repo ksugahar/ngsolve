@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Linux counterpart of build_wheels.ps1: build the netgen-mesher and ngsolve
 # pybind11 wheels of the forks for one Python, without uploading.
-# BLAS/LAPACK: MKL single dynamic library on x86_64 (mkl wheel), NVPL on
+# BLAS/LAPACK: upstream OpenBLAS on x86_64, NVPL on
 # aarch64 (nvpl-blas/nvpl-lapack wheels, LP64, OpenMP).
 #
 #   bash build_wheels.sh <netgen checkout> <ngsolve checkout> <job dir> <out dir> [python] [cores]
@@ -17,7 +17,6 @@
 set -euo pipefail
 NETGEN=$(realpath "$1"); NGSOLVE=$(realpath "$2"); JOB=$3; OUT=$4
 PYTHON=${5:-python3.12}; CORES=${6:-8}
-MKL_VERSION=${MKL_VERSION:-2026.2.1}
 ARCH=$(uname -m)
 if [ -n "${WHEELHOUSE:-}" ] && [ -z "${REQUIREMENTS:-}" ] || [ -z "${WHEELHOUSE:-}" ] && [ -n "${REQUIREMENTS:-}" ]; then
   echo "WHEELHOUSE and REQUIREMENTS go together" >&2; exit 1; fi
@@ -114,20 +113,16 @@ step "netgen repair"
 # Use upstream SuiteSparse discovery with the installed Netgen wheel.
 NG_CMAKE=$("$PY" -c "import netgen, os; print(os.path.join(os.path.dirname(netgen.__file__), 'cmake'))")
 # stubs need an installed ngsolve, which a direct build has not yet (Windows builds none either)
-DIRECT=(-Ccmake.define.USE_SUPERBUILD=OFF -Ccmake.define.Netgen_DIR="$NG_CMAKE" -Ccmake.define.USE_UMFPACK=ON -Ccmake.define.UMFPACK_DIR="${UMFPACK_DIR:-}"
+DIRECT=(-Ccmake.define.USE_SUPERBUILD=OFF -Ccmake.define.Netgen_DIR="$NG_CMAKE" -Ccmake.define.USE_UMFPACK=ON -Ccmake.define.UMFPACK_DIR="${UMFPACK_DIR:-}" -Ccmake.define.UMFPACK_STATIC=ON
   -Ccmake.define.BUILD_STUB_FILES=OFF)
 case "$ARCH" in
   x86_64)
-    [ -n "${WHEELHOUSE:-}" ] || pipi "mkl==$MKL_VERSION" "mkl-devel==$MKL_VERSION"
-    MKL_VERSION=$("$PY" -c "from importlib.metadata import version; print(version('mkl'))")
-    MKL_MAJOR=${MKL_VERSION%%.*}; export NGSOLVE_BLAS_REQUIREMENT="mkl>=$MKL_MAJOR,<$((MKL_MAJOR + 1))"
-    # the direct build has no superbuild to hand MKL over as LAPACK: name the mkl
-    # wheel's single dynamic library, or CMake picks whatever system BLAS it finds
-    MKL_RT=$(ls "$JOB"/venv/lib/libmkl_rt.so.* | head -1)
-    [ -f "$MKL_RT" ] || { echo "no libmkl_rt in $JOB/venv/lib" >&2; exit 1; }
+    [ -n "${WHEELHOUSE:-}" ] || pipi ngsolve-openblas==0.3.33
+    OPENBLAS=$("$PY" -c 'import ngsolve_openblas as o; print(";".join(o.get_libraries()))')
+    unset NGSOLVE_BLAS_REQUIREMENT
     BLAS_ARGS=("${DIRECT[@]}" -Ccmake.define.USE_MKL=OFF -Ccmake.define.USE_LAPACK=ON
-      -Ccmake.define.LAPACK_LIBRARIES="$MKL_RT")
-    EXCLUDE=(--exclude 'libmkl_*' --exclude 'libiomp5.so') ;;
+      "-Ccmake.define.LAPACK_LIBRARIES=$OPENBLAS")
+    EXCLUDE=(--exclude '*openblas*') ;;
   aarch64)
     # NVPL has no PyPI wheel: the site NVPL (NVPL_LIB) is linked, not bundled and not
     # declared; the wheel needs it on LD_LIBRARY_PATH at run time. Sequential LP64,

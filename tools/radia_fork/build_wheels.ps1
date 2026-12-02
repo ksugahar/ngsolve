@@ -100,9 +100,12 @@ function Repair-Wheel($wheel, [string[]]$repairArgs) {
   } finally { Pop-Location }
   $repaired = Join-Path $Job "repaired/$($wheel.Name)"
   if (-not (Test-Path -LiteralPath $repaired)) { throw "Repaired wheel missing" }
-  $privacyScope = @(if ($IntermediatePrivacyScan) { "--roots-only" })
-  Step "wheel privacy" {
-    & $py (Join-Path $PSScriptRoot "../../external_dependencies/netgen/tests/check_wheel_private_paths.py") @privacyScope --root $Netgen --root $NGSolve --root $Job --root $Out $repaired
+  # Stock wheels stay in the job sandbox and serve only as a numerical baseline.
+  if (!$Stock) {
+    $privacyScope = @(if ($IntermediatePrivacyScan) { "--roots-only" })
+    Step "wheel privacy" {
+      & $py "$Netgen/tests/check_wheel_private_paths.py" @privacyScope --root $Netgen --root $NGSolve --root $Job --root $Out $repaired
+    }
   }
   New-Item -ItemType Directory -Force -Path $Wh | Out-Null
   Copy-Item -LiteralPath $repaired -Destination $Wh

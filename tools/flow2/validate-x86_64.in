@@ -1,2 +1,2 @@
-mkl==2026.2.1
+ngsolve-openblas==0.3.33
 netgen-occt==8.0.1

@@ -113,15 +113,15 @@ step "netgen repair"
 # Use upstream SuiteSparse discovery with the installed Netgen wheel.
 NG_CMAKE=$("$PY" -c "import netgen, os; print(os.path.join(os.path.dirname(netgen.__file__), 'cmake'))")
 # stubs need an installed ngsolve, which a direct build has not yet (Windows builds none either)
-DIRECT=(-Ccmake.define.USE_SUPERBUILD=OFF -Ccmake.define.Netgen_DIR="$NG_CMAKE" -Ccmake.define.USE_UMFPACK=ON -Ccmake.define.UMFPACK_DIR="${UMFPACK_DIR:-}" -Ccmake.define.UMFPACK_STATIC=ON
+DIRECT=(-Ccmake.define.USE_SUPERBUILD=OFF -Ccmake.define.Netgen_DIR="$NG_CMAKE" -Ccmake.define.USE_UMFPACK=ON -Ccmake.define.UMFPACK_STATIC=ON
   -Ccmake.define.BUILD_STUB_FILES=OFF)
 case "$ARCH" in
   x86_64)
     [ -n "${WHEELHOUSE:-}" ] || pipi ngsolve-openblas==0.3.33
-    OPENBLAS=$("$PY" -c 'import ngsolve_openblas as o; print(";".join(o.get_libraries()))')
+    LAPACK_LIBRARIES=$("$PY" -c 'import ngsolve_openblas as o; print(";".join(o.get_libraries()))')
     unset NGSOLVE_BLAS_REQUIREMENT
     BLAS_ARGS=("${DIRECT[@]}" -Ccmake.define.USE_MKL=OFF -Ccmake.define.USE_LAPACK=ON
-      "-Ccmake.define.LAPACK_LIBRARIES=$OPENBLAS")
+      "-Ccmake.define.LAPACK_LIBRARIES=$LAPACK_LIBRARIES")
     EXCLUDE=(--exclude '*openblas*') ;;
   aarch64)
     # NVPL has no PyPI wheel: the site NVPL (NVPL_LIB) is linked, not bundled and not
@@ -131,12 +131,26 @@ case "$ARCH" in
     for l in libnvpl_lapack_lp64_seq.so libnvpl_blas_lp64_seq.so; do
       [ -e "$NVPL_LIB/$l" ] || { echo "no $l in $NVPL_LIB" >&2; exit 1; }; done
     export NGSOLVE_BLAS_REQUIREMENT=""
+    LAPACK_LIBRARIES="$NVPL_LIB/libnvpl_lapack_lp64_seq.so;$NVPL_LIB/libnvpl_blas_lp64_seq.so"
     BLAS_ARGS=("${DIRECT[@]}" -Ccmake.define.USE_MKL=OFF -Ccmake.define.USE_LAPACK=ON
-      "-Ccmake.define.LAPACK_LIBRARIES=$NVPL_LIB/libnvpl_lapack_lp64_seq.so;$NVPL_LIB/libnvpl_blas_lp64_seq.so")
+      "-Ccmake.define.LAPACK_LIBRARIES=$LAPACK_LIBRARIES")
     EXCLUDE=(--exclude 'libnvpl_*') ;;
   *) echo "unsupported architecture $ARCH" >&2; exit 1 ;;
 esac
 [ -z "${OCC_CMAKE:-}" ] || BLAS_ARGS+=(-Ccmake.define.OpenCascade_DIR="$OCC_CMAKE")
+
+if [ -n "${SUITESPARSE_SOURCE:-}" ]; then
+  [ -z "${UMFPACK_DIR:-}" ] || { echo "Choose either UMFPACK_DIR or SUITESPARSE_SOURCE" >&2; exit 1; }
+  UMFPACK_DIR="$JOB/suitesparse/install"
+  step "upstream SuiteSparse"
+  cmake -S "$SUITESPARSE_SOURCE" -B "$JOB/suitesparse/build" -G Ninja -DCMAKE_BUILD_TYPE=Release \
+    -DCMAKE_POSITION_INDEPENDENT_CODE=ON -DSHARED=OFF -DBUILD_METIS=OFF \
+    "-DCMAKE_INSTALL_PREFIX=$UMFPACK_DIR" "-DSUITESPARSE_INSTALL_PREFIX=$UMFPACK_DIR" \
+    -DSUITESPARSE_USE_CUSTOM_BLAS_LAPACK_LIBS=ON \
+    "-DSUITESPARSE_CUSTOM_BLAS_LIB=$LAPACK_LIBRARIES" "-DSUITESPARSE_CUSTOM_LAPACK_LIB=$LAPACK_LIBRARIES"
+  cmake --build "$JOB/suitesparse/build" --target install
+fi
+BLAS_ARGS+=("-Ccmake.define.UMFPACK_DIR=${UMFPACK_DIR:-}")
 
 CUDA_ARGS=(-Ccmake.define.USE_CUDA=OFF)
 if [ -n "${CUDA_ROOT:-}" ]; then

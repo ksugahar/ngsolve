@@ -27,13 +27,13 @@ Fixed inputs
 | Build tools | `requirements-build-aarch64.txt`, hash-pinned | `requirements-build-x86_64.txt` |
 | Runtime for checks | `requirements-validate-aarch64.txt` | `requirements-validate-x86_64.txt` |
 | OpenCASCADE | 8.0.1 built static by Netgen's own superbuild (`BUILD_OCC=ON`) and linked into `netgen-mesher` (no `netgen-occt` wheel exists for aarch64); the wheel declares no `netgen-occt` | `netgen-occt==8.0.1` wheel, as on Windows |
-| BLAS/LAPACK | site NVPL (`NVPL_LIB_FLOW2`, sequential LP64), linked, neither bundled nor declared | `mkl` wheel (`mkl>=2026,<2027` declared) |
+| BLAS/LAPACK | site NVPL (`NVPL_LIB_FLOW2`, sequential LP64), linked, neither bundled nor declared | `ngsolve-openblas==0.3.33` wheel |
 | CUDA | facility CUDA 12.8, `sm_100`; runtime from the pinned `nvidia-*-cu12` wheels | none |
 | GPU check | one visible GPU, name contains `GB200`, compute capability `10.0` | none |
 
 Both Linux wheels build NGSolve directly against the installed Netgen wheel.
-They carry no UMFPACK (the NGSolve superbuild would fetch SuiteSparse on an
-offline node); requesting it raises. Override paths only with
+The staging step archives upstream-pinned SuiteSparse for the offline build.
+The builder links static SuiteSparse against the lanefs selected BLAS/LAPACK. Override paths only with
 `CUDA_HOME_FLOW2`, `NVPL_LIB_FLOW2`, `CUDA_ARCH_FLOW2`, `EXPECT_GPU_NAME`
 and `EXPECT_GPU_CC`. A missing tool or a different GPU fails the job.
 

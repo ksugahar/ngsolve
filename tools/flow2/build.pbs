@@ -69,6 +69,9 @@ rm -rf out/wheelhouse
 left=$(( budget - ($(date +%s) - start) ))
 [ "$left" -gt 120 ] || { echo "no budget left in this link"; exit 0; }
 set +e
+mkdir -p "$run/suitesparse-source"
+tar -xf "$JOB_ROOT/suitesparse.tar" -C "$run/suitesparse-source"
+args+=(SUITESPARSE_SOURCE="$run/suitesparse-source")
 env "${args[@]}" timeout --signal=TERM --kill-after=60 "$left" \
   bash src/tools/radia_fork/build_wheels.sh src/external_dependencies/netgen src job out python3.12 "$cores"
 rc=$?

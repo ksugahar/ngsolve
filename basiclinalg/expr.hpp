@@ -12,6 +12,8 @@
 #include <core/exception.hpp>
 
 #include <cstddef>
+#include <type_traits>
+#include <utility>
 #include <ngs_stdcpp_include.hpp>  // for INLINE
 #include "complex_wrapper.hpp"
 
@@ -58,6 +60,72 @@ namespace ngbla
   using namespace ngstd;
 
   
+  namespace detail
+  {
+    // Data() exposes a flat buffer, so every entry must belong to one array.
+    template <size_t S, typename T>
+    class FixedArray
+    {
+      T values[S];
+
+      template <typename T2, size_t... I>
+      constexpr FixedArray(const FixedArray<S,T2> & other, std::index_sequence<I...>)
+        : values{T(std::remove_cv_t<T2>(other[I]))...} { }
+
+      template <size_t... I>
+      constexpr FixedArray(const T & value, std::index_sequence<I...>)
+        : values{(static_cast<void>(I), T(value))...} { }
+
+    public:
+      constexpr FixedArray() = default;
+      constexpr FixedArray(const FixedArray &) = default;
+      constexpr FixedArray & operator=(const FixedArray &) = default;
+
+      template <typename T2>
+      constexpr FixedArray(const FixedArray<S,T2> & other)
+        : FixedArray(other, std::make_index_sequence<S>()) { }
+
+      constexpr FixedArray(const T & value)
+        : FixedArray(value, std::make_index_sequence<S>()) { }
+
+      template <typename... Args> requires (S > 1 && sizeof...(Args)+1 == S)
+      constexpr FixedArray(const T & first, Args... rest)
+        : values{T(first), T(std::move(rest))...} { }
+
+      INLINE T * Ptr() { return values; }
+      INLINE const T * Ptr() const { return values; }
+      INLINE T & operator[](size_t i) { return values[i]; }
+      INLINE constexpr const T & operator[](size_t i) const { return values[i]; }
+
+      template <int I>
+      INLINE T & Elem()
+      {
+        static_assert(I >= 0 && I < S);
+        return values[I];
+      }
+    };
+
+    template <typename T>
+    class FixedArray<0,T>
+    {
+    public:
+      constexpr FixedArray() = default;
+
+      template <typename T2>
+      constexpr FixedArray(const FixedArray<0,T2> &) { }
+
+      INLINE T * Ptr() { return nullptr; }
+      INLINE const T * Ptr() const { return nullptr; }
+
+      template <int I>
+      T & Elem()
+      {
+        throw Exception("illegal HTArray<0>::Elem<0>");
+      }
+    };
+  }
+
+
   enum ORDERING { ColMajor, RowMajor };
   constexpr ORDERING Transposed (ORDERING o) { return (o==RowMajor) ? ColMajor : RowMajor; }
 

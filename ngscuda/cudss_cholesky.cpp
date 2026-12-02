@@ -27,6 +27,7 @@ namespace ngla
       decltype(&cudssCreate) Create = nullptr;
       decltype(&cudssDestroy) Destroy = nullptr;
       decltype(&cudssConfigCreate) ConfigCreate = nullptr;
+      decltype(&cudssConfigSet) ConfigSet = nullptr;
       decltype(&cudssConfigDestroy) ConfigDestroy = nullptr;
       decltype(&cudssDataCreate) DataCreate = nullptr;
       decltype(&cudssDataDestroy) DataDestroy = nullptr;
@@ -148,6 +149,7 @@ namespace ngla
 #define CUDSS_SYM(field, name) a->field = reinterpret_cast<decltype(a->field)>(sym(#name))
     CUDSS_SYM(Create, cudssCreate); CUDSS_SYM(Destroy, cudssDestroy);
     CUDSS_SYM(ConfigCreate, cudssConfigCreate); CUDSS_SYM(ConfigDestroy, cudssConfigDestroy);
+    CUDSS_SYM(ConfigSet, cudssConfigSet);
     CUDSS_SYM(DataCreate, cudssDataCreate); CUDSS_SYM(DataDestroy, cudssDataDestroy);
     CUDSS_SYM(DataGet, cudssDataGet); CUDSS_SYM(Execute, cudssExecute);
     CUDSS_SYM(MatrixCreateCsr, cudssMatrixCreateCsr); CUDSS_SYM(MatrixCreateDn, cudssMatrixCreateDn);
@@ -192,6 +194,10 @@ namespace ngla
     SolveState state{api};
     Check (api.Create(&state.handle), "create assembled solver");
     Check (api.ConfigCreate(&state.config), "create assembled configuration");
+    // cuDSS 0.8 computes automatic graph reordering on the host.
+    const cudssReorderingAlg_t ordering = CUDSS_REORDERING_ALG_NONE;
+    Check (api.ConfigSet(state.config, CUDSS_CONFIG_REORDERING_ALG, &ordering, sizeof(ordering)),
+           "disable host reordering of the device-assembled CSR");
     Check (api.DataCreate(state.handle, &state.data), "create assembled factor data");
     Check (api.MatrixCreateCsr(&state.matrix, n, n, nnz, const_cast<int*>(rows), nullptr,
                                const_cast<int*>(cols), const_cast<double*>(values),

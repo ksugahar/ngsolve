@@ -722,11 +722,7 @@ namespace ngbla
   template <int H, int W = H, typename T = double>
   class Mat : public MatExpr<Mat<H,W,T> >
   {
-    // rows of rows: recursion depth H+W instead of H*W
-    static constexpr bool nested = H > 0 && W > 0;
-    using TDATA = std::conditional_t<nested, HTArray<H,HTArray<W,T>>, HTArray<H*W,T>>;
-    TDATA data;
-    static_assert(!nested || sizeof(TDATA) == H*W*sizeof(T), "Mat rows must be contiguous");
+    detail::FixedArray<H*W,T> data;
   public:
     typedef T TELEM;
     typedef typename mat_traits<T>::TSCAL TSCAL;
@@ -810,16 +806,8 @@ namespace ngbla
     INLINE auto & ViewRW() { return *this; }
     INLINE auto Shape() const { return tuple(IC<H>(), IC<W>()); }
     
-    INLINE T* Data() noexcept
-    {
-      if constexpr (nested) return data.Ptr()->Ptr();
-      else return data.Ptr();
-    }
-    INLINE const T* Data() const noexcept
-    {
-      if constexpr (nested) return data.Ptr()->Ptr();
-      else return data.Ptr();
-    }
+    INLINE T* Data() noexcept { return data.Ptr(); }
+    INLINE const T* Data() const noexcept { return data.Ptr(); }
     /// linear access
     INLINE TELEM & operator() (size_t i) { return Data()[i]; }
     /// access element
@@ -832,8 +820,7 @@ namespace ngbla
     template <int I, int J>
     INLINE T & Ref()
     {
-      if constexpr (nested) return data.template Elem<I>().template Elem<J>();
-      else return data.template Elem<I*W+J>();
+      return data.template Elem<I*W+J>();
     }
     /// linear access
     INLINE const TELEM & operator() (size_t i) const { return Data()[i]; }
@@ -848,20 +835,20 @@ namespace ngbla
     ///
     INLINE FlatVec<W,T> Row (size_t i) 
     {
-      return FlatVec<W,T> (&(*this)(i,0));
+      return FlatVec<W,T> (Data()+i*W);
     }
 
     ///
     INLINE FlatVec<W,const T> Row (size_t i) const
     {
-      return FlatVec<W,const T> (&(*this)(i,0));
+      return FlatVec<W,const T> (Data()+i*W);
     }
 
     ///
     INLINE auto Col (size_t i) 
     {
       // return FixSliceVector<W,T> (H, &(*this)(0,i));
-      return FlatSliceVec<H,W,T> (&(*this)(0,i));
+      return FlatSliceVec<H,W,T> (Data()+(H*W == 0 ? 0 : i));
     }
 
     ///
@@ -873,7 +860,7 @@ namespace ngbla
     */
     INLINE const FlatSliceVec<H,W,const T> Col (size_t i) const
     {
-      return FlatSliceVec<H,W,const T> (&(*this)(0,i));
+      return FlatSliceVec<H,W,const T> (Data()+(H*W == 0 ? 0 : i));
     }
 
     INLINE auto Rows (size_t i, size_t j) 
@@ -888,7 +875,7 @@ namespace ngbla
 
     INLINE auto Cols (size_t i, size_t j) 
     {
-      return MatrixView<T, RowMajor, IC<H>, size_t, IC<W>> (IC<H>(), j-i, IC<W>(), Data()+i);
+      return MatrixView<T, RowMajor, IC<H>, size_t, IC<W>> (IC<H>(), j-i, IC<W>(), Data()+(H*W == 0 ? 0 : i));
     }
 
     INLINE auto Cols (IntRange r) 
@@ -908,7 +895,7 @@ namespace ngbla
 
     INLINE auto Cols (size_t i, size_t j) const
     {
-      return MatrixView<const T, RowMajor, IC<H>, size_t, IC<W>> (IC<H>(), j-i, IC<W>(), Data()+i);
+      return MatrixView<const T, RowMajor, IC<H>, size_t, IC<W>> (IC<H>(), j-i, IC<W>(), Data()+(H*W == 0 ? 0 : i));
     }
 
     INLINE auto Cols (IntRange r) const
@@ -929,7 +916,8 @@ namespace ngbla
     template <typename ARCHIVE>
     void DoArchive(ARCHIVE& ar)
     {
-      ar.Do(Data(), H*W);
+      if constexpr (H*W > 0)
+        ar.Do(Data(), H*W);
     }
   };
 

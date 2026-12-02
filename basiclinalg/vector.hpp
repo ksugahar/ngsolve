@@ -916,8 +916,7 @@ namespace ngbla
   class Vec : public MatExpr<Vec<S,T> > // , protected BaseVec
   {
     /// the values
-    // T data[S];
-    HTArray<S,T> data;
+    detail::FixedArray<S,T> data;
   public:
     /// type of the elements
     typedef T TELEM;
@@ -1096,10 +1095,10 @@ namespace ngbla
     INLINE const T* Data() const { return data.Ptr(); }
 
     INLINE /* const */ FlatVector<const T> Range(size_t first, size_t next) const
-    { return FlatVector<const T> (next-first, data+first); }
+    { return FlatVector<const T> (next-first, Data()+first); }
 
     INLINE /* const */ FlatVector<T> Range(size_t first, size_t next) 
-    { return FlatVector<T> (next-first, data+first); }
+    { return FlatVector<T> (next-first, Data()+first); }
 
     
     template<typename ARCHIVE>

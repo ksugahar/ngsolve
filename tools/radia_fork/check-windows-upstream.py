@@ -1,3 +1,4 @@
+"""Measure and compare the same Windows suite with matching upstream builds."""
 import ctypes as c
 from ctypes import wintypes as w
 import json
@@ -34,19 +35,14 @@ if not kernel.AssignProcessToJobObject(job,kernel.GetCurrentProcess()):
 assert kernel.QueryInformationJobObject(job,9,c.byref(limits),c.sizeof(limits),None)
 assert limits.job_memory==8<<30
 
-"""Compare a Windows CPU wheel with the exact same-base stock failure ledger."""
 from collections import defaultdict
 import ngsolve as ng
-from ngsolve.solvers import mkl_pardiso
 import pytest
 
-# Match the stock comparison route and the fork's sparse inverse policy.
-ng.la.BaseMatrix.SetDefaultInverseType("sparsecholesky")
-mkl_pardiso._pardiso = None
 ng.SetNumThreads(1)
-if ng.config.USE_CUDA:
-    raise RuntimeError("The upstream comparison requires a CPU wheel")
-
+if not ng.config.USE_UMFPACK or ng.config.USE_MKL:
+    raise RuntimeError("Expected UMFPACK and no compiled MKL PARDISO backend")
+stock = sys.argv[2] == "--stock"
 baseline = json.loads(Path(__file__).with_name("windows-upstream-baseline.json").read_text(encoding="utf-8"))
 source = Path(__file__).resolve().parents[2]
 tree = subprocess.check_output(["git", "rev-parse", "HEAD:tests/pytest"], cwd=source, text=True).strip()
@@ -105,11 +101,17 @@ def main():
         elif phases.get("call") == "passed":
             passed.add(node)
 
-    stock_failures = set(baseline["failures"])
+    if stock:
+        stock_failures = failed
+    else:
+        measured = json.loads(Path(sys.argv[2]).read_text(encoding="utf-8"))
+        if not measured["passed"] or measured["test_tree"] != tree:
+            raise RuntimeError("Expected a successful stock comparison on the same test tree")
+        stock_failures = set(measured["also_fails_upstream"])
     required = stock_failures | set(baseline["must_pass"])
     missing = required - {local_id(node) for node in comparison.reports}
     regressions = failed - stock_failures
-    missing_passes = set(baseline["must_pass"]) - passed
+    missing_passes = set() if stock else set(baseline["must_pass"]) - passed
     success = (
         code in (0, 1) and comparison.collected == baseline["collected"]
         and len(comparison.reports) == comparison.collected - 1
@@ -117,7 +119,7 @@ def main():
         and not (missing or regressions or missing_passes or harness_errors or comparison.collection_errors)
     )
     receipt = {
-        "passed": success, "runtime": ng.__version__, "collected": comparison.collected,
+        "passed": success, "test_tree": tree, "stock": stock, "runtime": ng.__version__, "collected": comparison.collected,
         "deselected": comparison.excluded, "memory_limit_bytes": limits.job_memory,
         "peak_bytes": limits.peak_job, "pytest_exit": int(code),
         "also_fails_upstream": sorted(failed & stock_failures),

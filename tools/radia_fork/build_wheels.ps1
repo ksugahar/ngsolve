@@ -14,6 +14,7 @@ param(
   [int] $Cores = 8,
   [string] $MklVersion = "2026.2.1",
   [switch] $Cuda,
+  [switch] $Stock,
   [switch] $IntermediatePrivacyScan,
   [string] $NetgenWheel,
   [string] $NetgenReceipt,
@@ -27,6 +28,9 @@ param(
   [string] $MsvcVersion = "14.44"
 )
 $ErrorActionPreference = "Stop"
+if ($Stock -and ($Cuda -or $NetgenWheel)) { throw "Stock comparison builds a fresh CPU pair" }
+$netgenName = if ($Stock) { 'netgen_mesher' } else { 'netgen_mesher_radia' }
+$ngsolveName = if ($Stock) { 'ngsolve' } else { 'ngsolve_radia' }
 # checkouts on a network share belong to another account: trust exactly these two
 # worktrees for this process (git matches safe.directory against the worktree path)
 $Netgen = (Resolve-Path $Netgen).Path; $NGSolve = (Resolve-Path $NGSolve).Path
@@ -87,7 +91,7 @@ try {
   Step "netgen requires" { & $py tests\utils.py --install-build-requires }
   if (-not $NetgenWheel) { Step "netgen wheel" { & $py -m build --wheel --no-isolation --outdir $Dist $ninjaArg "-Cbuild-dir=$Job/b-netgen" "-Ccmake.define.USE_GUI=OFF" "-Ccmake.define.USE_CCACHE=OFF" . } }
 } finally { Pop-Location }
-$ngWheel = @(Get-ChildItem "$Dist\netgen_mesher_radia-*.whl")
+$ngWheel = @(Get-ChildItem "$Dist\${netgenName}-*.whl")
 if (-not $NetgenWheel -and $ngWheel.Count -ne 1) { throw "expected one netgen wheel in $Dist, found $($ngWheel.Count)" }
 function Repair-Wheel($wheel, [string[]]$repairArgs) {
   Push-Location $Job
@@ -99,7 +103,7 @@ function Repair-Wheel($wheel, [string[]]$repairArgs) {
   if (-not (Test-Path -LiteralPath $repaired)) { throw "Repaired wheel missing" }
   $privacyScope = @(if ($IntermediatePrivacyScan) { "--roots-only" })
   Step "wheel privacy" {
-    & $py "$Netgen/tests/check_wheel_private_paths.py" @privacyScope --root $Netgen --root $NGSolve --root $Job --root $Out $repaired
+    & $py (Join-Path $PSScriptRoot "../../external_dependencies/netgen/tests/check_wheel_private_paths.py") @privacyScope --root $Netgen --root $NGSolve --root $Job --root $Out $repaired
   }
   New-Item -ItemType Directory -Force -Path $Wh | Out-Null
   Copy-Item -LiteralPath $repaired -Destination $Wh
@@ -117,13 +121,13 @@ if ($NetgenWheel) {
 } else {
   Repair-Wheel $ngWheel[0] @("--exclude", "TK*.dll", "--exclude", "nglib.dll", "--exclude", "ngcore.dll")
 }
-Step "netgen install" { & $py -m pip install --no-deps (Get-ChildItem "$Wh\netgen_mesher_radia-*.whl").FullName }
+Step "netgen install" { & $py -m pip install --no-deps (Get-ChildItem "$Wh\${netgenName}-*.whl").FullName }
 
 # ngsolve: MKL single dynamic library, loaded from the mkl wheel at import
 $mklMajor = [int]$MklVersion.Split(".")[0]
 $env:NGSOLVE_BLAS_REQUIREMENT = "mkl>=$mklMajor,<$($mklMajor + 1)"   # a range, so Radia's own MKL pin can coexist
 $mklRoot = "$Job/venv/Library".Replace('\','/')
-$mklLapack = (Get-ChildItem -LiteralPath "$mklRoot/lib" -Filter mkl_rt.lib | Select-Object -First 1).FullName
+$mklLapack = (Get-ChildItem -LiteralPath $mklRoot -Recurse -Filter mkl_rt.lib | Select-Object -First 1).FullName
 if (!$mklLapack) { throw "MKL LAPACK import library missing" }
 $mklLapack = $mklLapack.Replace('\','/')
 $cudaArgs = @("-Ccmake.define.USE_CUDA=OFF")
@@ -150,7 +154,7 @@ Push-Location $NGSolve
 try {
   Step "ngsolve wheel" { & $py -m build --wheel --no-isolation --outdir $Dist $ninjaArg "-Cbuild-dir=$Job/b-ngsolve" "-Ccmake.define.USE_CCACHE=OFF" "-Ccmake.define.USE_MKL=OFF" "-Ccmake.define.USE_LAPACK=ON" "-Ccmake.define.LAPACK_LIBRARIES=$mklLapack" "-Ccmake.define.USE_UMFPACK=ON" "-Ccmake.define.BUILD_UMFPACK=ON" "-Ccmake.define.Python3_EXECUTABLE=$($py.Replace('\','/'))" @cudaArgs . }
 } finally { Pop-Location }
-$ngsWheel = @(Get-ChildItem "$Dist\ngsolve_radia-*.whl")
+$ngsWheel = @(Get-ChildItem "$Dist\${ngsolveName}-*.whl")
 if ($ngsWheel.Count -ne 1) { throw "expected one ngsolve_radia wheel in $Dist, found $($ngsWheel.Count)" }
 Repair-Wheel $ngsWheel[0] (@("--ignore-existing", "--namespace-pkg", "netgen;netgen.libs;netgen.include", "--exclude", "nglib.dll", "--exclude", "ngcore.dll", "--exclude", "TK*.dll", "--exclude", "mkl_*.dll", "--exclude", "libiomp5md.dll") + $cudaExclude)
 

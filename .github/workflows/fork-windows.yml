@@ -2,7 +2,7 @@ name: NGSolve fork Windows qualification
 
 on:
   push:
-    branches: [radia/v6.2.2608]
+    branches: [radia/series-20261202]
   workflow_dispatch:
 
 env:
@@ -23,7 +23,7 @@ concurrency:
 jobs:
   cpu:
     runs-on: [self-hosted, Windows, X64, fork-a100]
-    timeout-minutes: 110
+    timeout-minutes: 240
     defaults:
       run:
         shell: pwsh
@@ -52,18 +52,43 @@ jobs:
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
           & $python -I -m pytest -q -p no:cacheprovider external_dependencies/netgen/tests/pytest/test_curved_prism.py
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
+      - name: Build matching upstream pair
+        run: |
+          $stock = "$env:JOB_ROOT/stock"
+          git clone --no-checkout https://github.com/NGSolve/ngsolve.git $stock
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          git -C $stock checkout --detach 7dcb93d3a94eb488406b0966af4e9a2072fa41c8
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          git -C $stock submodule update --init --recursive
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          & tools/radia_fork/build_wheels.ps1 -Stock -Netgen "$stock/external_dependencies/netgen" -NGSolve $stock -Job "$env:JOB_ROOT/build-stock" -Out "$env:JOB_ROOT/wheels-stock" -IntermediatePrivacyScan
+      - name: Measure stock upstream on the same broad suite
+        working-directory: tests/pytest
+        run: |
+          $out = "$env:JOB_ROOT/stock-check"
+          py -3.12 -m venv $out
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          $python = "$out/Scripts/python.exe"
+          $wheels = @(Get-ChildItem "$env:JOB_ROOT/wheels-stock/wheelhouse/*.whl")
+          & $python -I -m pip install @($wheels.FullName) pytest==9.2.0 scipy==1.18.1 numpy==2.5.5 mkl==2026.2.1
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          & $python -I -B -u -X faulthandler ../../tools/radia_fork/check-windows-upstream.py $out --stock
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
       - name: Compare broad CPU suite with stock upstream
         timeout-minutes: 60
         working-directory: tests/pytest
         run: |
           $out = "$env:JOB_ROOT/cpu-check"
-          & "$out/Scripts/python.exe" -I -B -u -X faulthandler ../../tools/radia_fork/check-windows-upstream.py $out
+          & "$out/Scripts/python.exe" -I -B -u -X faulthandler ../../tools/radia_fork/check-windows-upstream.py $out "$env:JOB_ROOT/stock-check/upstream-comparison.json"
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         if: always()
         with:
           name: upstream-comparison-${{ github.sha }}-${{ github.run_attempt }}
-          path: ${{ env.JOB_ROOT }}/cpu-check/upstream-comparison.json
+          path: |
+            ${{ env.JOB_ROOT }}/cpu-check/upstream-comparison.json
+            ${{ env.JOB_ROOT }}/stock-check/upstream-comparison.json
+            ${{ env.JOB_ROOT }}/wheels-stock/receipt.json
           if-no-files-found: ignore
       - name: Stage Netgen wheel for CUDA
         run: |
@@ -79,7 +104,7 @@ jobs:
   cuda:
     needs: cpu
     runs-on: [self-hosted, Windows, X64, fork-a100, gpu-a100]
-    timeout-minutes: 90
+    timeout-minutes: 180
     defaults:
       run:
         shell: pwsh
@@ -96,6 +121,14 @@ jobs:
         with:
           name: netgen-cpu-${{ github.sha }}-${{ github.run_attempt }}
           path: ${{ env.JOB_ROOT }}/netgen/
+      - name: Wait for the GPU slot
+        timeout-minutes: 30
+        run: |
+          do {
+            $compute = @(& nvidia-smi --query-compute-apps=pid --format=csv,noheader)
+            if ($LASTEXITCODE) { exit $LASTEXITCODE }
+            if ($compute -match '^\s*\d+') { Start-Sleep -Seconds 30 }
+          } while ($compute -match '^\s*\d+')
       - name: Build CUDA wheel against the CPU lane's Netgen wheel
         env:
           CUDAFLAGS: -cudadevrt=none -cudart=shared
@@ -104,6 +137,10 @@ jobs:
           if ($wheels.Count -ne 1) { throw 'Expected one matching Netgen wheel' }
           & tools/radia_fork/build_wheels.ps1 -Cuda -Netgen ./external_dependencies/netgen -NGSolve . -Job "$env:JOB_ROOT/build" -Out "$env:JOB_ROOT/wheels" -IntermediatePrivacyScan -NetgenWheel $wheels[0].FullName -NetgenReceipt "$env:JOB_ROOT/netgen/receipt.json"
 
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          name: upstream-comparison-${{ github.sha }}-${{ github.run_attempt }}
+          path: ${{ env.JOB_ROOT }}/comparison
       - name: Exercise device FEM
         run: |
           $out = "$env:JOB_ROOT/cuda-check"
@@ -111,7 +148,7 @@ jobs:
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
           $python = "$out/Scripts/python.exe"
           $wheels = @(Get-ChildItem "$env:JOB_ROOT/wheels/wheelhouse/*.whl")
-          & $python -I -m pip install @($wheels.FullName)
+          & $python -I -m pip install @($wheels.FullName) pytest==9.2.0 scipy==1.18.1 numpy==2.5.5 mkl==2026.2.1
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
           & $python -I -m pip check
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
@@ -125,10 +162,17 @@ jobs:
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
           & $python -I -B tools/radia_fork/check-residency.py "$out/device-trace.sqlite" "$out/solvers.json" "$out/residency.json"
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
+      - name: Compare broad CUDA wheel suite with stock upstream
+        working-directory: tests/pytest
+        run: |
+          $out = "$env:JOB_ROOT/cuda-check"
+          & "$out/Scripts/python.exe" -I -B -u -X faulthandler ../../tools/radia_fork/check-windows-upstream.py $out "$env:JOB_ROOT/comparison/stock-check/upstream-comparison.json"
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:
           name: cuda-gates-${{ github.sha }}-${{ github.run_attempt }}
           path: |
+            ${{ env.JOB_ROOT }}/cuda-check/upstream-comparison.json
             ${{ env.JOB_ROOT }}/cuda-check/matrix.json
             ${{ env.JOB_ROOT }}/cuda-check/solvers.json
             ${{ env.JOB_ROOT }}/cuda-check/residency.json

@@ -17,7 +17,7 @@ CMake options for building Netgen/NGSolve
    +                             +        +-------------------+-----------------------------------------------------+
    |                             |        | MacOS             | /Applications/Netgen.app                            |
    +-----------------------------+--------+-------------------+-----------------------------------------------------+
-   |  USE_MKL                    | OFF    | Some Intel MKL function are used (e.g. Lapack, Pardiso,...)             |
+   |  USE_MKL                    | OFF    | Intel MKL is used as a BLAS/LAPACK provider             |
    +                             +        +-----------------------+-------------------------------------------------+
    |                             |        | MKL_ROOT              | Path to MKL installation (e.g. /opt/intel/mkl)  |
    +                             +        +-----------------------+-------------------------------------------------+

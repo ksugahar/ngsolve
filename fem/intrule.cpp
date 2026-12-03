@@ -1053,7 +1053,7 @@ namespace ngfem
             o = 2 -> p4 -> 4 p
            */
           Facet2ElementTrafo trafo(ET_TET);
-          const POINT3D * pnts = ElementTopology::GetVertices(ET_TET);
+          const Vec<3> * pnts = ElementTopology::GetVertices(ET_TET);
 
           /*
 	  int lengr = floor((order+6.0)/2.0);

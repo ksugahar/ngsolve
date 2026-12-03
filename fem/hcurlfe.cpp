@@ -506,7 +506,7 @@ namespace ngfem
     const IntegrationRule & linerule = 
       SelectIntegrationRule (ET_SEGM, order);
     
-    const POINT3D * points = ElementTopology::GetVertices (ElementType());
+    const Vec<3> * points = ElementTopology::GetVertices (ElementType());
     const EDGE & edge = ElementTopology::GetEdges (ElementType()) [enr];
     
     
@@ -557,7 +557,7 @@ namespace ngfem
     const IntegrationRule & facerule = 
       SelectIntegrationRule (testfe.ElementType(), order);
     
-    const POINT3D * points = ElementTopology::GetVertices (ElementType());
+    const Vec<3> * points = ElementTopology::GetVertices (ElementType());
     const FACE & face = ElementTopology::GetFaces (ElementType()) [fnr];
     
     Vector<> p1(D), p2(D), p3(D), p(D);

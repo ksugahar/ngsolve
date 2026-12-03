@@ -1,7 +1,7 @@
 
 import pytest
 from pytest import approx
-from math import isnan
+from math import isfinite, isnan, ldexp, ulp
 from ngsolve import *
 from meshes import *
 
@@ -31,6 +31,28 @@ def test_real(unit_mesh_2d):
     cf = CoefficientFunction(1+2j)
     assert cf.real(unit_mesh_2d(0.4,0.4)) == 1
     assert cf.imag(unit_mesh_2d(0.2,0.6)) == 2
+
+@pytest.mark.parametrize("exponent", [0, 600, -600])
+def test_scalar_complex_coefficient_range(unit_mesh_2d, exponent):
+    a = ldexp(1.0, exponent)
+    b = ldexp(1.0, -exponent)
+    numerator = CoefficientFunction(complex(a, 0))
+    denominator = CoefficientFunction(complex(a, a))
+    reciprocal_scale = CoefficientFunction(complex(b, -b))
+    point = unit_mesh_2d(0.4, 0.4)
+
+    # A single MeshPoint selects the interpreted scalar evaluator.
+    quotient = (numerator / denominator)(point)
+    product = (denominator * reciprocal_scale)(point)
+
+    # Cancel the common scale in the quotient and use a*b == 1 in the product.
+    assert isfinite(quotient.real) and isfinite(quotient.imag), quotient
+    assert isfinite(product.real) and isfinite(product.imag), product
+    assert quotient.real == approx(0.5, rel=0, abs=2 * ulp(0.5))
+    assert quotient.imag == approx(-0.5, rel=0, abs=2 * ulp(0.5))
+    assert product.real == approx(2.0, rel=0, abs=2 * ulp(2.0))
+    assert product.imag == 0.0
+
 
 def test_pow(unit_mesh_2d):
     base = (x+0.1)

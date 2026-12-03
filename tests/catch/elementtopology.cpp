@@ -157,3 +157,53 @@ TEST_CASE ("ElementTopology", "[fem][elementtopology]")
         }
     }
 }
+
+template <int D, size_t N>
+static void CheckReferenceMap (ELEMENT_TYPE et, const double (&expected)[N][3])
+{
+  CAPTURE(et);
+  REQUIRE(ElementTopology::GetNVertices(et) == N);
+  const auto * vertices = ElementTopology::GetVertices(et);
+  FE_ElementTransformation<D,D> trafo(et);
+  auto matrix = trafo.PointMatrix();
+  REQUIRE(matrix.Height() == D);
+  REQUIRE(matrix.Width() == N);
+  for (size_t i = 0; i < N; i++)
+    {
+      CAPTURE(i);
+      for (int j = 0; j < 3; j++)
+        CHECK(vertices[i][j] == expected[i][j]);
+      for (int j = 0; j < D; j++)
+        CHECK(matrix(j,i) == expected[i][j]);
+    }
+
+  const double x = 0.125, y = 0.25, z = 0.3125;
+  IntegrationPoint ip(x, y, z, 1.0);
+  Vector<> mapped(D);
+  trafo.CalcPoint(ip, mapped);
+  double image[] = { x, y, z };
+  if (et == ET_PYRAMID)
+    image[2] = z * (1-1e-12);
+  if (et == ET_HEXAMID)
+    image[0] = x * (1-y*z) / ((1-y)*(1-z)+1e-12);
+  if constexpr (D > 0)
+    for (int j = 0; j < D; j++)
+      CHECK(std::abs(mapped(j)-image[j]) < tolerance);
+}
+
+TEST_CASE("Reference vertex coordinates and first-order maps", "[elementtopology]")
+{
+  CheckReferenceMap<0>(ET_POINT, {{0,0,0}});
+  CheckReferenceMap<1>(ET_SEGM, {{1,0,0}, {0,0,0}});
+  CheckReferenceMap<2>(ET_TRIG, {{1,0,0}, {0,1,0}, {0,0,0}});
+  CheckReferenceMap<2>(ET_QUAD, {{0,0,0}, {1,0,0}, {1,1,0}, {0,1,0}});
+  CheckReferenceMap<3>(ET_TET, {{1,0,0}, {0,1,0}, {0,0,1}, {0,0,0}});
+  CheckReferenceMap<3>(ET_PRISM,
+                       {{1,0,0}, {0,1,0}, {0,0,0}, {1,0,1}, {0,1,1}, {0,0,1}});
+  CheckReferenceMap<3>(ET_PYRAMID,
+                       {{0,0,0}, {1,0,0}, {1,1,0}, {0,1,0}, {0,0,1-1e-12}});
+  CheckReferenceMap<3>(ET_HEXAMID,
+                       {{0,0,0}, {1,0,0}, {1,1,0}, {0,1,0}, {0,0,1}, {1,0,1}, {0,1,1}});
+  CheckReferenceMap<3>(ET_HEX,
+                       {{0,0,0}, {1,0,0}, {1,1,0}, {0,1,0}, {0,0,1}, {1,0,1}, {1,1,1}, {0,1,1}});
+}

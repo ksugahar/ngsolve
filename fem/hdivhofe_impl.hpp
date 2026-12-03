@@ -200,7 +200,7 @@ namespace ngfem
   {
     typedef typename std::remove_const<typename std::remove_reference<decltype(mip.IP()(0))>::type>::type T;
     auto & ip = mip.IP();
-    const POINT3D * verts = ElementTopology::GetVertices(ET);
+    const Vec<3> * verts = ElementTopology::GetVertices(ET);
     auto vert = [verts] (int v) { Vec<DIM> p; for (int d = 0; d < DIM; d++) p(d) = verts[v][d]; return p; };
     Vec<DIM,T> X;
     for (int d = 0; d < DIM; d++) X(d) = ip(d);

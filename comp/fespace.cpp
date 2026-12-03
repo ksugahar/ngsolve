@@ -1366,7 +1366,7 @@ lot of new non-zero entries in the matrix!\n" << endl;
                    // different orders in the local directions
                    auto faces = ElementTopology::GetFaces (eltype);
                    auto edges = ElementTopology::GetEdges (eltype);
-                   const POINT3D * points = ElementTopology::GetVertices (eltype);
+                   const Vec<3> * points = ElementTopology::GetVertices (eltype);
                    auto vnums = el.Vertices();
 
                    if (order_edge.Size())

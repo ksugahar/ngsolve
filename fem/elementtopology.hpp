@@ -434,45 +434,13 @@ namespace ngfem
     }
 
     /// returns vertex coordinates (as 3D points)
-    static const POINT3D * GetVertices (ELEMENT_TYPE et)
-    {
-      static constexpr double point_points[][3] =
-        { { 0, 0, 0 } };
-
-      static constexpr double segm_points [][3] =
-        { { 1 },
-          { 0 } };
-
-      static constexpr double trig_points [][3] =
-        { { 1, 0 },
-          { 0, 1 },
-          { 0, 0 } };
-
-      static constexpr double quad_points [][3] =
-        { { 0, 0 },
-          { 1, 0 },
-          { 1, 1 },
-          { 0, 1 } };
-
-      switch (et)
-        {
-        case ET_POINT: return point_points;
-        case ET_SEGM: return segm_points;
-        case ET_TRIG: return trig_points;
-        case ET_QUAD: return quad_points;
-        case ET_TET: case ET_PYRAMID: case ET_PRISM: case ET_HEXAMID: case ET_HEX:
-          static_assert (sizeof(Vec<3>) == sizeof(POINT3D));
-          return reinterpret_cast<const POINT3D*> (GetVertices<3>(et).Data());
-        default:
-          ThrowIllegalElementType ("GetVertices", et);
-        }
-    }
+    static const Vec<3> * GetVertices (ELEMENT_TYPE et);
 
     /// returns vertex coordinates as Vec<D>, D = Dim(et)
     template <int D>
     static FlatVector<Vec<D>> GetVertices (ELEMENT_TYPE et);
 
-    INLINE const POINT3D * GetVertices () const
+    INLINE const Vec<3> * GetVertices () const
     { return GetVertices(myet); }
 
     /// returns edges of elements. zero-based pairs of integers
@@ -1774,6 +1742,38 @@ namespace ngfem
       case ET_HEX:     f(ET_trait<ET_HEX>()); return true;
       default: return false;
       }
+  }
+
+  template <int D>
+  constexpr Vec<3> PadReferenceVertex (const Vec<D> & vertex)
+  {
+    if constexpr (D == 0)
+      return { 0.0, 0.0, 0.0 };
+    else if constexpr (D == 1)
+      return { vertex.HTData()[0], 0.0, 0.0 };
+    else
+      return { vertex.HTData()[0], vertex.HTData()[1], 0.0 };
+  }
+
+  inline const Vec<3> * ElementTopology :: GetVertices (ELEMENT_TYPE et)
+  {
+    const Vec<3> * p = nullptr;
+    if (!ETTableSwitch (et, [&] (auto trait)
+      {
+        using T = decltype(trait);
+        if constexpr (T::DIM == 3)
+          p = T::vertices.data();
+        else
+          {
+            static constexpr auto vertices = []<size_t... I> (std::index_sequence<I...>)
+              {
+                return std::array{ PadReferenceVertex(T::vertices[I])... };
+              } (std::make_index_sequence<T::N_VERTEX>());
+            p = vertices.data();
+          }
+      }))
+      ThrowIllegalElementType ("GetVertices", et);
+    return p;
   }
 
   template <int D>

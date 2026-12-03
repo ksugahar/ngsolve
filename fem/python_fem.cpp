@@ -1985,7 +1985,7 @@ et : ngsolve.fem.ET
     .def_property_readonly("vertices", [](ElementTopology & self)
                                               {
                                                 py::list verts;
-                                                const POINT3D * pts = self.GetVertices();
+                                                const Vec<3> * pts = self.GetVertices();
                                                 int dim = self.GetSpaceDim();
                                                 for (int i : Range(self.GetNVertices()))
                                                   {

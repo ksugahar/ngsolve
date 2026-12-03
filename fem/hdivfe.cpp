@@ -309,7 +309,7 @@ namespace ngfem
     
    if constexpr (dim == 2)
      {
-       const POINT3D * points = ElementTopology::GetVertices (ElementType());
+       const Vec<3> * points = ElementTopology::GetVertices (ElementType());
        const EDGE & edge = ElementTopology::GetEdges (ElementType()) [fnr];
        
        Vec<2> p1, p2, tau, nv;
@@ -349,7 +349,7 @@ namespace ngfem
    else if constexpr (dim==3)
      
      {
-       const POINT3D * points = ElementTopology::GetVertices (ElementType());
+       const Vec<3> * points = ElementTopology::GetVertices (ElementType());
        const FACE & face = ElementTopology::GetFaces (ElementType()) [fnr];
 
        Vec<3> p1, p2, p3, nv, tau1, tau2;

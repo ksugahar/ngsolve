@@ -131,10 +131,14 @@ namespace ngfem
 
   template <int DIMS, int DIMR>
   FE_ElementTransformation<DIMS, DIMR> :: FE_ElementTransformation (ELEMENT_TYPE type)
-    : FE_ElementTransformation (type, SliceMatrix<> (ElementTopology::GetNVertices(type), 
-                                                     Dim(type), 3,
-                                                     (double*)&ElementTopology::GetVertices(type)[0][0]))
-  { ; }
+    : ElementTransformation(type, VOL,-1,-1),
+      fel(GetP1FE<DIMS>(type)), pointmat(Dim(type), ElementTopology::GetNVertices(type))
+  {
+    auto vertices = ElementTopology::GetVertices(type);
+    for (size_t j = 0; j < pointmat.Height(); j++)
+      for (size_t i = 0; i < pointmat.Width(); i++)
+        pointmat(j,i) = vertices[i](j);
+  }
 
 
 

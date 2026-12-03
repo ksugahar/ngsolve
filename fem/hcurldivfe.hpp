@@ -1519,7 +1519,7 @@ namespace ngfem
     // xi = sigma[f0]-sigma[f1], eta = sigma[f0]-sigma[f3]; returns whether xi is horizontal
     bool QuadFaceScaling (int fa, int m, double & ch, double & cv) const
     {
-      const POINT3D * verts = ElementTopology::GetVertices(ET_PRISM);
+      const Vec<3> * verts = ElementTopology::GetVertices(ET_PRISM);
       const FACE * faces = ElementTopology::GetFaces(ET_PRISM).Data();
       IVec<4> f = ET_trait<ET_PRISM>::GetFaceSort(fa, vnums);
       bool hor = f[0]/3 == f[1]/3;
@@ -1720,7 +1720,7 @@ namespace ngfem
       auto & ip = mip.IP();
       T x = ip(0), y = ip(1), z = ip(2);
       T lami[6] = { x, y, 1-x-y, x, y, 1-x-y };
-      const POINT3D * verts = ElementTopology::GetVertices(ET_PRISM);
+      const Vec<3> * verts = ElementTopology::GetVertices(ET_PRISM);
       int facetnr = ip.FacetNr();
       int ii = 0;
 
@@ -1969,7 +1969,7 @@ template <> class HCurlDivFE<ET_HEX> : public T_HCurlDivFE<ET_HEX>
       typedef typename std::remove_const<typename std::remove_reference<decltype(mip.IP()(0))>::type>::type T;
       auto & ip = mip.IP();
       T x = ip(0), y = ip(1), z = ip(2);
-      const POINT3D * verts = ElementTopology::GetVertices(ET_HEX);
+      const Vec<3> * verts = ElementTopology::GetVertices(ET_HEX);
       int facetnr = ip.FacetNr();
 
       int nfacet = 0;

@@ -231,9 +231,8 @@ def test_code_gen():
     for cf in functions:
         cfs = [ cf.Compile(), cf.Compile(True, wait=True)]
         for f in cfs:
-            lf = BilinearForm(VEC)
-            lf += Variation(cf-f)
-            assert lf.Energy(gfvh.vec) == approx(0)
+            lf = LinearForm(cf-f).Assemble()
+            assert InnerProduct(lf.vec, gfvh.vec) == approx(0)
         
     return
 

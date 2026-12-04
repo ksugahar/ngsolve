@@ -4,6 +4,8 @@
 
 
 #include <complex>
+#include <cstddef>
+#include <limits>
 
 
 
@@ -29,13 +31,18 @@ namespace ngbla
 
   namespace detail
   {
-    inline bool InComplexDivisionRange(double value)
+    inline unsigned InComplexDivisionRange(double value)
     {
+      if constexpr (std::numeric_limits<double>::radix != 2 ||
+                    std::numeric_limits<double>::digits > 53 ||
+                    std::numeric_limits<double>::min_exponent > -1021 ||
+                    std::numeric_limits<double>::max_exponent < 1024)
+        return 0;
       const double magnitude = std::abs(value);
-      return magnitude == 0 || (magnitude >= 0x1p-200 && magnitude <= 0x1p200);
+      return (magnitude == 0) | ((magnitude >= 0x1p-200) & (magnitude <= 0x1p200));
     }
 
-    inline bool CanDivideComplex(Complex x, Complex y)
+    inline unsigned CanDivideComplex(Complex x, Complex y)
     {
       return InComplexDivisionRange(x.real()) & InComplexDivisionRange(x.imag()) &
              InComplexDivisionRange(y.real()) & InComplexDivisionRange(y.imag()) &
@@ -59,17 +66,17 @@ namespace ngbla
     }
 
     inline void DivideComplexRange(const Complex * x, const Complex * y,
-                                   Complex * result, size_t size)
+                                   Complex * result, std::size_t size)
     {
       // Keep the common loop free of per-element branches and library calls.
-      bool in_range = true;
-      for (size_t i = 0; i < size; ++i)
+      unsigned in_range = 1;
+      for (std::size_t i = 0; i < size; ++i)
         in_range &= CanDivideComplex(x[i], y[i]);
       if (in_range)
-        for (size_t i = 0; i < size; ++i)
+        for (std::size_t i = 0; i < size; ++i)
           result[i] = DivideComplexInRange(x[i], y[i]);
       else
-        for (size_t i = 0; i < size; ++i)
+        for (std::size_t i = 0; i < size; ++i)
           result[i] = x[i] / y[i];
     }
   }

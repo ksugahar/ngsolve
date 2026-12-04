@@ -3,8 +3,10 @@
 
 
 
+#include <bit>
 #include <complex>
 #include <cstddef>
+#include <cstdint>
 #include <limits>
 
 
@@ -31,15 +33,32 @@ namespace ngbla
 
   namespace detail
   {
-    inline unsigned InComplexDivisionRange(double value)
+    template <typename Real>
+    inline unsigned InComplexDivisionRange(Real value)
     {
-      if constexpr (std::numeric_limits<double>::radix != 2 ||
-                    std::numeric_limits<double>::digits > 53 ||
-                    std::numeric_limits<double>::min_exponent > -1021 ||
-                    std::numeric_limits<double>::max_exponent < 1024)
+      if constexpr (std::numeric_limits<Real>::is_iec559 &&
+                    std::numeric_limits<Real>::digits == 53 &&
+                    std::numeric_limits<Real>::max_exponent == 1024 &&
+                    sizeof(Real) == sizeof(std::uint64_t) &&
+                    (std::endian::native == std::endian::little ||
+                     std::endian::native == std::endian::big))
+        {
+          constexpr auto sign = std::bit_cast<std::uint64_t>(Real(-0.0));
+          constexpr auto lower = std::bit_cast<std::uint64_t>(Real(0x1p-200));
+          constexpr auto upper = std::bit_cast<std::uint64_t>(Real(0x1p200));
+          const auto magnitude = std::bit_cast<std::uint64_t>(value) & ~sign;
+          return (magnitude == 0) | (magnitude - lower <= upper - lower);
+        }
+      else if constexpr (std::numeric_limits<Real>::radix != 2 ||
+                         std::numeric_limits<Real>::digits > 53 ||
+                         std::numeric_limits<Real>::min_exponent > -1021 ||
+                         std::numeric_limits<Real>::max_exponent < 1024)
         return 0;
-      const double magnitude = std::abs(value);
-      return (magnitude == 0) | ((magnitude >= 0x1p-200) & (magnitude <= 0x1p200));
+      else
+        {
+          const auto magnitude = std::abs(value);
+          return (magnitude == 0) | ((magnitude >= 0x1p-200) & (magnitude <= 0x1p200));
+        }
     }
 
     inline unsigned CanDivideComplex(Complex x, Complex y)
@@ -65,7 +84,7 @@ namespace ngbla
       return CanDivideComplex(x, y) ? DivideComplexInRange(x, y) : x / y;
     }
 
-    inline void DivideComplexRange(const Complex * x, const Complex * y,
+    inline void DivideComplexBlock(const Complex * x, const Complex * y,
                                    Complex * result, std::size_t size)
     {
       // Keep the common loop free of per-element branches and library calls.
@@ -78,6 +97,20 @@ namespace ngbla
       else
         for (std::size_t i = 0; i < size; ++i)
           result[i] = x[i] / y[i];
+    }
+
+    inline void DivideComplexRange(const Complex * x, const Complex * y,
+                                   Complex * result, std::size_t size)
+    {
+      constexpr std::size_t block_size = 32;
+      for (; size >= block_size; size -= block_size)
+        {
+          DivideComplexBlock(x, y, result, block_size);
+          x += block_size;
+          y += block_size;
+          result += block_size;
+        }
+      DivideComplexBlock(x, y, result, size);
     }
   }
 

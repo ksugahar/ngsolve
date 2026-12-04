@@ -1629,8 +1629,11 @@ public:
 
     c1->Evaluate (mip, result);
     c2->Evaluate (mip, temp);
-    for (int i = 0; i < result.Size(); i++)
-      result(i) = lam (result(i), temp(i));
+    if constexpr (requires { lam.ApplyComplexRange(result.Data(), temp.Data(), dim); })
+      lam.ApplyComplexRange(result.Data(), temp.Data(), dim);
+    else
+      for (size_t i = 0; i < dim; i++)
+        result(i) = lam (result(i), temp(i));
   }
 
 
@@ -1690,9 +1693,19 @@ public:
       result(i) = lam(result(i), temp(i));
     */
     size_t np = ir.Size();
-    for (size_t i = 0; i < np; i++)
-      for (size_t j = 0; j < dim; j++)
-        result(i,j) = lam (result(i,j), temp(i,j));
+    if constexpr (requires { lam.ApplyComplexRange(result.Data(), temp.Data(), dim); })
+      {
+        if (np == 0 || dim == 0) return;
+        if (result.Dist() == dim)
+          lam.ApplyComplexRange(result.Data(), temp.Data(), np*dim);
+        else
+          for (size_t i = 0; i < np; i++)
+            lam.ApplyComplexRange(&result(i,0), &temp(i,0), dim);
+      }
+    else
+      for (size_t i = 0; i < np; i++)
+        for (size_t j = 0; j < dim; j++)
+          result(i,j) = lam (result(i,j), temp(i,j));
     
   }
 

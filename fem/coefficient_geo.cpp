@@ -741,7 +741,7 @@ namespace ngfem
           auto WG = const_cast<cl_WeingartenCF*>(this)->shared_from_this();
           auto dX = dir->Operator("Gradboundary");
           Array<shared_ptr<CoefficientFunction>> cflist(1);
-          cflist[0] = TransposeCF(dir->Operator("hesseboundary"))*n;
+          cflist[0] = TransposeCF(dir->Operator("hesseboundary")->Reshape(Array<int>{dim,-1}))*n;
           auto Hn = MakeVectorialCoefficientFunction(std::move(cflist))->Reshape(dim, dim);
           
           return -Hn - TransposeCF(dX)*WG - WG*dX + Pn*dX*WG + WG*TransposeCF(dX)*Pn;

@@ -35,21 +35,42 @@ namespace ngbla
       return magnitude == 0 || (magnitude >= 0x1p-200 && magnitude <= 0x1p200);
     }
 
-    inline Complex DivideComplex(Complex x, Complex y)
+    inline bool CanDivideComplex(Complex x, Complex y)
+    {
+      return InComplexDivisionRange(x.real()) & InComplexDivisionRange(x.imag()) &
+             InComplexDivisionRange(y.real()) & InComplexDivisionRange(y.imag()) &
+             ((y.real() != 0) | (y.imag() != 0));
+    }
+
+    // The caller leaves exponent headroom for products, cancellation and the quotient.
+    inline Complex DivideComplexInRange(Complex x, Complex y)
     {
       const auto a = x.real();
       const auto b = x.imag();
       const auto c = y.real();
       const auto d = y.imag();
-      // Leave exponent headroom for products, cancellation and the quotient.
-      if (InComplexDivisionRange(a) && InComplexDivisionRange(b) &&
-          InComplexDivisionRange(c) && InComplexDivisionRange(d) &&
-          (c != 0 || d != 0))
-        {
-          const auto norm = c*c + d*d;
-          return { (a*c + b*d) / norm, (b*c - a*d) / norm };
-        }
-      return x / y;
+      const auto norm = c*c + d*d;
+      return { (a*c + b*d) / norm, (b*c - a*d) / norm };
+    }
+
+    inline Complex DivideComplex(Complex x, Complex y)
+    {
+      return CanDivideComplex(x, y) ? DivideComplexInRange(x, y) : x / y;
+    }
+
+    inline void DivideComplexRange(const Complex * x, const Complex * y,
+                                   Complex * result, size_t size)
+    {
+      // Keep the common loop free of per-element branches and library calls.
+      bool in_range = true;
+      for (size_t i = 0; i < size; ++i)
+        in_range &= CanDivideComplex(x[i], y[i]);
+      if (in_range)
+        for (size_t i = 0; i < size; ++i)
+          result[i] = DivideComplexInRange(x[i], y[i]);
+      else
+        for (size_t i = 0; i < size; ++i)
+          result[i] = x[i] / y[i];
     }
   }
 

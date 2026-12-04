@@ -1630,9 +1630,9 @@ public:
     c1->Evaluate (mip, result);
     c2->Evaluate (mip, temp);
     if constexpr (requires { lam.ApplyComplexRange(result.Data(), temp.Data(), dim); })
-      lam.ApplyComplexRange(result.Data(), temp.Data(), dim);
+      lam.ApplyComplexRange(result.Data(), temp.Data(), result.Size());
     else
-      for (size_t i = 0; i < dim; i++)
+      for (size_t i = 0; i < result.Size(); i++)
         result(i) = lam (result(i), temp(i));
   }
 

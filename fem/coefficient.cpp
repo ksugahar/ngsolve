@@ -3878,6 +3878,7 @@ public:
   };
   struct GenericDiv {
     template <typename T> T operator() (T x, T y) const { return x/y; }
+    Complex operator() (Complex x, Complex y) const { return ngbla::detail::DivideComplex(x, y); }
     void DoArchive(Archive& ar){}
   };
   GenericPlus gen_plus;

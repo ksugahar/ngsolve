@@ -190,34 +190,36 @@ namespace ngla
     for (int i = 0; i < map.Size(); i++) map[i] = i;
     QuickSortI (dnums2, map);
     Scalar2ElemMatrix<TM, TSCAL> elmat (elmat1);
-      // .AddSize(mat_traits<TM>::HEIGHT*dnums1.Size(),
-      // mat_traits<TM>::WIDTH*dnums2.Size()));
 
-    for (int i = 0; i < dnums1.Size(); i++)
-      if (IsRegularIndex(dnums1[i]))
-	{
-	  FlatArray rowind = this->GetRowIndices(dnums1[i]);
-	  FlatVector<TM> rowvals = this->GetRowValues(dnums1[i]);
-	  
-	  int k = 0;
-	  for (int j1 = 0; j1 < dnums2.Size(); j1++)
-	    {
-	      int j = map[j1];
-	      if (IsRegularIndex(dnums2[j]))
-		{
-		  while (rowind[k] != dnums2[j])
-		    {
-		      k++;
-		      if (k >= rowind.Size())
-			throw Exception ("SparseMatrix::AddElementMatrix: illegal dnums");
-		    }
-                  if (use_atomic)
+    // Both the sparse row and the mapped element columns are sorted.
+    auto add_sorted = [&]<bool Atomic> (std::bool_constant<Atomic>)
+      {
+        for (size_t i = 0; i < dnums1.Size(); i++)
+          if (IsRegularIndex(dnums1[i]))
+            {
+              const auto rowind = this->GetRowIndices(dnums1[i]);
+              auto rowvals = this->GetRowValues(dnums1[i]);
+              size_t k = 0;
+              for (int j : map)
+                {
+                  const int column = dnums2[j];
+                  if (!IsRegularIndex(column))
+                    continue;
+                  while (k < rowind.Size() && rowind[k] < column)
+                    ++k;
+                  if (k == rowind.Size() || rowind[k] != column)
+                    throw Exception ("SparseMatrix::AddElementMatrix: illegal dnums");
+                  if constexpr (Atomic)
                     AtomicAdd (rowvals(k), elmat(i,j));
                   else
                     rowvals(k) += elmat(i,j);
-		}
-	    }
-	}
+                }
+            }
+      };
+    if (use_atomic)
+      add_sorted(std::true_type{});
+    else
+      add_sorted(std::false_type{});
   }
   
 

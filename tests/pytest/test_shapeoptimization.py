@@ -241,3 +241,34 @@ if __name__ == "__main__":
     test_diff()
     test_shapeopt_2d()
     test_code_gen()
+
+
+def test_weingarten_diffshape():
+    """The shape derivative of the Weingarten tensor accepts the
+    tensor-valued boundary Hessian of a vector test function and
+    matches a finite difference of the integrated mean curvature."""
+    from netgen.csg import CSGeometry, Sphere, Pnt
+    geo = CSGeometry()
+    geo.Add(Sphere(Pnt(0, 0, 0), 1))
+    mesh = Mesh(geo.GenerateMesh(maxh=0.5))
+    mesh.Curve(3)
+    n = specialcf.normal(3)
+    J = Trace(Grad(n)) * ds
+    for order in (1, 3):
+        VEC = VectorH1(mesh, order=order)
+        PSI = VEC.TestFunction()
+        X = GridFunction(VEC)
+        X.Set(CF((x * y, y * z, z * x)))
+        dJ = LinearForm(J.DiffShape(PSI)).Assemble()
+        d = InnerProduct(dJ.vec, X.vec)
+        J0 = Integrate(Trace(Grad(n)), mesh, BND)
+        errors = []
+        for t in (1e-3, 5e-4):
+            Xt = GridFunction(VEC)
+            Xt.vec.data = t * X.vec
+            mesh.SetDeformation(Xt)
+            Jt = Integrate(Trace(Grad(n)), mesh, BND)
+            mesh.UnsetDeformation()
+            errors.append(abs((Jt - J0) / t - d))
+        print(order, d, errors)
+        assert errors[1] < 0.6 * errors[0] or errors[1] < 1e-8 * max(1, abs(d))

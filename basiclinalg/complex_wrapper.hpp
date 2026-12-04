@@ -27,6 +27,32 @@ namespace ngbla
   using ngcore::Complex;
   using ngcore::Complex32;
 
+  namespace detail
+  {
+    inline bool InComplexDivisionRange(double value)
+    {
+      const double magnitude = std::abs(value);
+      return magnitude == 0 || (magnitude >= 0x1p-200 && magnitude <= 0x1p200);
+    }
+
+    inline Complex DivideComplex(Complex x, Complex y)
+    {
+      const auto a = x.real();
+      const auto b = x.imag();
+      const auto c = y.real();
+      const auto d = y.imag();
+      // Leave exponent headroom for products, cancellation and the quotient.
+      if (InComplexDivisionRange(a) && InComplexDivisionRange(b) &&
+          InComplexDivisionRange(c) && InComplexDivisionRange(d) &&
+          (c != 0 || d != 0))
+        {
+          const auto norm = c*c + d*d;
+          return { (a*c + b*d) / norm, (b*c - a*d) / norm };
+        }
+      return x / y;
+    }
+  }
+
   using ngcore::AtomicAdd;
   inline void AtomicAdd (Complex32 & x, Complex32 y)
   {

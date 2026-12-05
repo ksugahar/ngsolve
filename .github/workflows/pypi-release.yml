@@ -1,0 +1,46 @@
+name: Publish approved r20 CPU wheels to PyPI
+
+'on':
+  push:
+    tags:
+      - 'pypi-6.2.2608.post2000-cpu-r20'
+
+permissions:
+  contents: read
+
+jobs:
+  publish:
+    runs-on: ubuntu-24.04
+    environment: pypi
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - name: Download and verify the exact accepted assets
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          WIN_SHA256: ${{ vars.RADIA_R20_WIN_SHA256 }}
+          LINUX_SHA256: ${{ vars.RADIA_R20_MANYLINUX_SHA256 }}
+        run: |
+          set -euo pipefail
+          staging_tag='pypi-assets-6.2.2608.post2000-cpu-r20'
+          win='ngsolve_radia-6.2.2608.post2000-cp312-cp312-win_amd64.whl'
+          [[ "$WIN_SHA256" =~ ^[a-f0-9]{64}$ && "$LINUX_SHA256" =~ ^[a-f0-9]{64}$ ]]
+          mapfile -t assets < <(gh release view "$staging_tag" --repo "$GITHUB_REPOSITORY" --json assets --jq '.assets[].name' | sort)
+          [[ ${#assets[@]} -eq 2 ]]
+          linux_pattern='^ngsolve_radia-6\.2\.2608\.post2000-cp312-cp312-manylinux_2_[0-9]+_x86_64(\.manylinux_2_[0-9]+_x86_64)*\.whl$'
+          linux=''
+          for name in "${assets[@]}"; do
+            if [[ "$name" == "$win" ]]; then continue; fi
+            [[ -z "$linux" && "$name" =~ $linux_pattern ]]
+            linux="$name"
+          done
+          [[ -n "$linux" ]]
+          mkdir dist
+          gh release download "$staging_tag" --repo "$GITHUB_REPOSITORY" --dir dist --pattern "$win" --pattern "$linux"
+          cd dist
+          printf '%s  %s\n' "$WIN_SHA256" "$win" "$LINUX_SHA256" "$linux" | sha256sum --strict --check
+
+      - name: Publish verified wheels
+        uses: pypa/gh-action-pypi-publish@ed0c53931b1dc9bd32cbe73a98c7f6766f8a527e # v1.13.0 (commit)

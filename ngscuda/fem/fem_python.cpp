@@ -92,6 +92,8 @@ public:
         py::gil_scoped_release release;
         system_ = std::make_unique<System>(ndof, complex_values, inputs, mask);
     }
+    void setup_cudss() { system_->setup_cudss(); }
+
     py::dict setup_amg(int min_coarse, double theta) {
         AmgReport report;
         {
@@ -254,6 +256,7 @@ PYBIND11_MODULE(_fem_cuda, m) {
     m.attr("LAW_DIVERGENCE") = int(LAW_DIVERGENCE);
     py::class_<PySystem>(m, "System")
         .def(py::init<int, bool, const py::list&, const py::array&>())
+        .def("setup_cudss", &PySystem::setup_cudss)
         .def("setup_amg", &PySystem::setup_amg)
         .def("setup_ams", &PySystem::setup_ams)
         .def("setup_bddc", &PySystem::setup_bddc)

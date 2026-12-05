@@ -41,6 +41,7 @@ def dynamic_metadata(field: str, settings: dict | None = None):
             _netgen_requirement(),
             "numpy",
             environ.get("NGSOLVE_BLAS_REQUIREMENT", _OPENBLAS_REQUIREMENT),
+            *filter(None, environ.get("NGSOLVE_EXTRA_REQUIREMENTS", "").split(";;")),
         ]
 
     msg = f"Unsupported field: {field}"

@@ -12,7 +12,7 @@ name = "ngsolve-radia"
 # ngsolve was built/linked against (ABI compatibility), which is only known at
 # build time -- see tests/ngsolve_metadata.py.
 # radia-rNN uses 6.2.2608.post<NN>00 (r20: post2000, r21: post2100).
-version = "6.2.2608.post2000"
+version = "6.2.2608.post2001"
 dynamic = ["dependencies"]
 description = "NGSolve finite element library"
 authors = [{ name = "The NGSolve team" }]

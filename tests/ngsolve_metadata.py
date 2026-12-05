@@ -18,6 +18,7 @@ from __future__ import annotations
 
 import os
 import sys
+from importlib.metadata import version
 
 # scikit-build-core only keeps provider-path on sys.path while importing this
 # module, so resolve and import ``utils`` (tests/utils.py) now, at import time.
@@ -37,21 +38,17 @@ _OPENBLAS_REQUIREMENT = "ngsolve-openblas==0.3.33; platform_system != 'Darwin'"
 
 
 def _netgen_requirement() -> str:
-    """Pin netgen-mesher to the exact version ngsolve is built against.
+    """Pin the wheel to the matching fork distribution used at build time."""
+    from netgen.config import NETGEN_VERSION_PYTHON
 
-    The compiled ngsolve libraries link against netgen's libngcore etc., so the
-    installed netgen-mesher must be ABI-compatible. The build environment has the
-    matching netgen-mesher installed (see the CI build scripts / cibuildwheel
-    before-build step), so read its version from there -- mirroring what the old
-    setup.py did with ``netgen.config.NETGEN_VERSION_PYTHON``.
-    """
-    try:
-        import netgen.config
-
-        return f"netgen-mesher=={netgen.config.NETGEN_VERSION_PYTHON}"
-    except Exception:
-        # netgen not importable (e.g. plain sdist build): leave it unpinned.
-        return "netgen-mesher"
+    distribution = "netgen-mesher-radia"
+    installed = version(distribution)
+    if installed != NETGEN_VERSION_PYTHON:
+        raise RuntimeError(
+            f"Netgen build version {NETGEN_VERSION_PYTHON} differs from "
+            f"{distribution} version {installed}"
+        )
+    return f"{distribution}=={installed}"
 
 
 def dynamic_metadata(field: str, settings: dict | None = None):

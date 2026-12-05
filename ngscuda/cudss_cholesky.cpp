@@ -1,5 +1,7 @@
 #include <ngstd.hpp>
 #include <cuda_runtime_api.h>
+#include <chrono>
+#include <cstdint>
 #include <memory>
 #include <mutex>
 #include <sstream>
@@ -194,10 +196,10 @@ namespace ngla
     SolveState state{api};
     Check (api.Create(&state.handle), "create assembled solver");
     Check (api.ConfigCreate(&state.config), "create assembled configuration");
-    // cuDSS 0.8 computes automatic graph reordering on the host.
-    const cudssReorderingAlg_t ordering = CUDSS_REORDERING_ALG_NONE;
+    // cuDSS computes the permutation from the graph on the host. Matrix values stay on the device.
+    const cudssReorderingAlg_t ordering = CUDSS_REORDERING_ALG_NESTED_DISSECTION;
     Check (api.ConfigSet(state.config, CUDSS_CONFIG_REORDERING_ALG, &ordering, sizeof(ordering)),
-           "disable host reordering of the device-assembled CSR");
+           "select nested dissection for the device-assembled CSR");
     Check (api.DataCreate(state.handle, &state.data), "create assembled factor data");
     Check (api.MatrixCreateCsr(&state.matrix, n, n, nnz, const_cast<int*>(rows), nullptr,
                                const_cast<int*>(cols), const_cast<double*>(values),
@@ -212,9 +214,18 @@ namespace ngla
       Check (api.Execute(state.handle, phase, state.config, state.data,
                          state.matrix, state.result, state.right), label);
       CheckCuda (cudaStreamSynchronize(nullptr), label);
+      timings.emplace_back(metric, std::chrono::duration<double>(std::chrono::steady_clock::now()-start).count());
     };
-    execute(CUDSS_PHASE_ANALYSIS, "analyze assembled CSR");
-    execute(CUDSS_PHASE_FACTORIZATION, "factor assembled CSR");
+    execute(CUDSS_PHASE_ANALYSIS, "analyze assembled CSR", "cudss_analysis_seconds");
+    int64_t factor_nnz = 0, estimates[16] = {};
+    size_t metric_bytes = 0;
+    if (api.DataGet(state.handle, state.data, CUDSS_DATA_LU_NNZ, &factor_nnz, sizeof(factor_nnz), &metric_bytes)
+        == CUDSS_STATUS_SUCCESS && metric_bytes == sizeof(factor_nnz))
+      timings.emplace_back("cudss_factor_entries", factor_nnz);
+    if (api.DataGet(state.handle, state.data, CUDSS_DATA_MEMORY_ESTIMATES, estimates, sizeof(estimates), &metric_bytes)
+        == CUDSS_STATUS_SUCCESS && metric_bytes == sizeof(estimates))
+      timings.emplace_back("cudss_estimated_peak_device_bytes", estimates[1]);
+    execute(CUDSS_PHASE_FACTORIZATION, "factor assembled CSR", "cudss_factor_seconds");
     int info = 0;
     size_t written = 0;
     Check (api.DataGet(state.handle, state.data, CUDSS_DATA_INFO, &info, sizeof(info), &written),
@@ -222,7 +233,7 @@ namespace ngla
     CheckCuda (cudaStreamSynchronize(nullptr), "get assembled factor status");
     if (info != 0)
       throw Exception ("CuDSSCholesky: assembled factorization failed at minor " + ToString(info));
-    execute(CUDSS_PHASE_SOLVE, "solve assembled CSR");
+    execute(CUDSS_PHASE_SOLVE, "solve assembled CSR", "cudss_triangular_solve_seconds");
   }
 
 }

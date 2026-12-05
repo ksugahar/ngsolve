@@ -10,6 +10,9 @@
 #include "fem_ams.cuh"
 #include "fem_krylov.cuh"
 #include "fem_bddc.cuh"
+#ifdef NGS_USE_CUDSS
+#include "../cudss_device_csr.hpp"
+#endif
 
 namespace ngs_cuda::fem {
 
@@ -35,6 +38,7 @@ public:
     Ledger ledger;
     Assembled op;
     bool complex_values = false;
+    bool use_cudss = false;
     std::unique_ptr<Amg> amg;
     std::unique_ptr<Ams> ams;
     std::unique_ptr<Bddc> bddc;
@@ -90,7 +94,7 @@ public:
         }
     }
     void require_one_preconditioner() const {
-        if (amg || ams || bddc) throw std::runtime_error("FEM device route: a preconditioner was already built");
+        if (amg || ams || bddc || use_cudss) throw std::runtime_error("FEM device route: a solver was already selected");
     }
     void upload_edges(int nedge, int nv, const int* edges, const double* coords) {
         for (int e = 0; e < nedge; ++e)
@@ -113,6 +117,17 @@ System::System(int ndof, bool complex_values, const std::vector<GroupInput>& gro
     assemble(impl_->ledger, impl_->op, ndof, complex_values, groups, free_dofs);
 }
 System::~System() = default;
+
+void System::setup_cudss() {
+#ifdef NGS_USE_CUDSS
+    Impl& m = *impl_;
+    m.require_one_preconditioner();
+    if (m.complex_values) throw std::runtime_error("FEM device route: cuDSS needs a real SPD system");
+    m.use_cudss = true;
+#else
+    throw std::runtime_error("FEM device route: built without cuDSS");
+#endif
+}
 
 AmgReport System::setup_amg(int min_coarse, double theta) {
     Impl& m = *impl_;
@@ -253,12 +268,33 @@ SolveReport System::solve(const double* rhs_re, const double* rhs_im, const doub
         multiply<<<blocks, TH>>>(n, m.op.plan.rowptr.p, m.op.plan.columns.p, m.op.re.p, gr.p, yr.p);
         k_axpy<<<blocks, TH>>>(n, -1., yr.p, br.p);
         mask<<<blocks, TH>>>(n, free_dofs, br.p);
-        report = pcg(m.ledger, n, [&](const double* a, double* b) { m.action(a, b); },
-                     [&](const double* a, double* b) { m.precondition(a, b); }, br.p, xr.p, tolerance, max_iterations);
+#ifdef NGS_USE_CUDSS
+        if (m.use_cudss) {
+            const auto& plan = m.op.plan;
+            Blas blas(m.ledger);
+            report.initial_norm = std::sqrt(blas.dot(n, br.p, br.p));
+            if (!std::isfinite(report.initial_norm))
+                throw std::runtime_error("FEM device solve: nonfinite RHS norm");
+            if (report.initial_norm > 0.0) {
+                Dev<double> constrained(size_t(plan.nnz), "cuDSS constrained values");
+                k_constrain_values<<<blocks, TH>>>(n, plan.rowptr.p, plan.columns.p, free_dofs,
+                                                    m.op.re.p, constrained.p);
+                ck_kernels("cuDSS constrained values");
+                ngla::SolveAssembledDeviceCsr(n, plan.nnz, plan.rowptr.p, plan.columns.p,
+                                               constrained.p, br.p, xr.p);
+            }
+        } else
+#endif
+        {
+            report = pcg(m.ledger, n, [&](const double* a, double* b) { m.action(a, b); },
+                         [&](const double* a, double* b) { m.precondition(a, b); }, br.p, xr.p, tolerance, max_iterations);
+        }
         m.action(xr.p, yr.p);
         k_axpy<<<blocks, TH>>>(n, -1., br.p, yr.p);
         Blas blas(m.ledger);
-        report.true_residual = std::sqrt(blas.dot(n, yr.p, yr.p)) / report.initial_norm;
+        report.final_norm = std::sqrt(blas.dot(n, yr.p, yr.p));
+        report.true_residual = report.initial_norm == 0.0 && report.final_norm == 0.0
+            ? 0.0 : report.final_norm / report.initial_norm;
         if (!(report.true_residual <= relative_limit))
             throw std::runtime_error("FEM device solve: true relative residual " + std::to_string(report.true_residual)
                                      + " exceeds the limit " + std::to_string(relative_limit));

@@ -75,6 +75,7 @@ public:
     System& operator=(const System&) = delete;
 
     // Each preconditioner is built on the device from the assembled operators.
+    void setup_cudss();
     AmgReport setup_amg(int min_coarse, double theta);
     std::vector<AmgReport> setup_ams(int nedge, int nv, const int* edge_vertices, const double* coordinates,
                                      int min_coarse, double theta, const AmsOptions& options);

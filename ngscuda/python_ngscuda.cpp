@@ -3,6 +3,9 @@
 #include "../ngstd/python_ngstd.hpp"
 #include "cuda_linalg.hpp"
 #include "cuda_device.hpp"
+#ifdef NGS_USE_CUDSS
+#include "cudss_cholesky.hpp"
+#endif
 
 // TODO: always use ngs_cuda?
 using namespace ngbla;
@@ -23,6 +26,12 @@ NB_MODULE(_ngscuda, m) {
             return CreateDevMatrix(mat);
           });
     
+
+
+
+#ifdef NGS_USE_CUDSS
+  m.def("_LoadCuDSS", &LoadCuDSS, py::arg("path"), py::arg("major"), py::arg("minor"), py::arg("patch"));
+#endif
 
 
 

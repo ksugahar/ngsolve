@@ -1,0 +1,42 @@
+name: Fork Windows CUDA
+
+on:
+  push:
+    branches: [radia/r20-cuda]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: fork-windows-cuda
+  cancel-in-progress: false
+
+jobs:
+  windows-cuda:
+    runs-on: [self-hosted, Windows, X64, fork-a100, gpu-a100]
+    timeout-minutes: 230
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          fetch-depth: 0
+          submodules: recursive
+          persist-credentials: false
+      - name: Set job directory
+        shell: pwsh
+        run: |
+          "JOB_ROOT=$env:RUNNER_TEMP/r20-cuda-$env:GITHUB_RUN_ID-$env:GITHUB_RUN_ATTEMPT" >> $env:GITHUB_ENV
+      - name: Build and qualify CUDA wheel
+        shell: cmd
+        run: tools\radia_fork\qualify-windows.cmd
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: always()
+        with:
+          name: cuda-evidence-${{ github.sha }}-${{ github.run_attempt }}
+          path: |
+            ${{ env.JOB_ROOT }}/evidence/receipt.json
+            ${{ env.JOB_ROOT }}/evidence/witness.json
+            ${{ env.JOB_ROOT }}/evidence/solvers.json
+            ${{ env.JOB_ROOT }}/evidence/residency.json
+            ${{ env.JOB_ROOT }}/evidence/ngsolve.xml
+          if-no-files-found: error

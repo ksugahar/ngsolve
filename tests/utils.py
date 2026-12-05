@@ -4,11 +4,6 @@ import sys
 import time
 from subprocess import check_output
 
-# NOTE: ``requests`` and ``packaging`` are imported lazily inside the functions
-# that need them. This keeps ``get_version`` / ``get_git_version`` (used by the
-# scikit-build-core version provider during the build) dependent only on git and
-# the standard library, so they work in a bare build environment.
-
 _sys_tags = None
 
 
@@ -55,35 +50,18 @@ def is_package_available(package_name, version):
         return False
 
 
-def is_dev_build():
-    if "NG_NO_DEV_PIP_VERSION" in os.environ:
-        return False
-    if (
-        "CI_COMMIT_REF_NAME" in os.environ
-        and os.environ["CI_COMMIT_REF_NAME"] == "release"
-    ):
-        return False
-    return True
-
-
 def get_git_version(cwd):
     return check_output(["git", "describe", "--tags"], cwd=cwd).decode("utf-8").strip()
 
 
 def get_version(cwd):
-    git_version = get_git_version(cwd)
+    try:
+        import tomllib
+    except ImportError:
+        import tomli as tomllib
 
-    version = git_version[1:].split("-")
-    if len(version) > 2:
-        version = version[:2]
-    if len(version) > 1:
-        version = ".post".join(version)
-        if is_dev_build():
-            version += ".dev0"
-    else:
-        version = version[0]
-
-    return version
+    with open(os.path.join(cwd, "pyproject.toml"), "rb") as project:
+        return tomllib.load(project)["project"]["version"]
 
 
 def main():
@@ -106,13 +84,13 @@ def main():
     parser.add_argument(
         "--get-version",
         action="store_true",
-        help="Generate the current package version using git",
+        help="Read the declared package version",
     )
     parser.add_argument("--dir", type=str, default=".", help="CWD to run git commands")
     parser.add_argument(
         "--package",
         type=str,
-        default="ngsolve",
+        default="ngsolve-radia",
         help="Package name to check on pypi",
     )
 

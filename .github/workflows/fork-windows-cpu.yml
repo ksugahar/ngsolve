@@ -1,0 +1,30 @@
+name: Fork Windows CPU
+on:
+  push:
+    branches: [radia/r20]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  windows-cpu:
+    runs-on: [self-hosted, Windows, X64, fork-a100]
+    timeout-minutes: 150
+    env:
+      JOB_ROOT: ${{ runner.temp }}/r20-${{ github.run_id }}-${{ github.run_attempt }}
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          fetch-depth: 0
+          submodules: recursive
+          persist-credentials: false
+      - name: Build and test CPU wheels
+        shell: pwsh
+        run: |
+          & external_dependencies/netgen/.github/ci/windows-cpu.cmd -Root "$env:JOB_ROOT" -Evidence "$env:JOB_ROOT/evidence" -Netgen "$pwd/external_dependencies/netgen" -NGSolve "$pwd"
+      - name: Upload evidence
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: windows-cpu-evidence
+          path: ${{ env.JOB_ROOT }}/evidence/
+          if-no-files-found: error

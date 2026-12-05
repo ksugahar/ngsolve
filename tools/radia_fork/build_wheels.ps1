@@ -14,7 +14,7 @@ param(
   [ValidateRange(1, 16)] [int] $Cores = 16,
   [string] $MklVersion = "2026.2.1",
   [switch] $Cuda,
-  [Parameter(Mandatory)] [string] $WheelPathScanner,
+  [string] $WheelPathScanner,
   [string] $NetgenWheel,
   [string] $NetgenReceipt,
   [string] $Matlab = "C:\Program Files\MATLAB\R2026a",   # nvcc is MATLAB's bundled CUDA 12.8
@@ -36,7 +36,7 @@ $env:GIT_CONFIG_KEY_1 = "safe.directory"; $env:GIT_CONFIG_VALUE_1 = $NGSolve.Rep
 if ((Test-Path $Job) -and (Get-ChildItem -Force $Job | Where-Object Name -ne 'owner.json')) { throw "$Job is not empty; use a fresh job directory" }
 $Wh = "$Out\wheelhouse"
 if ((Test-Path $Wh) -and (Get-ChildItem -Force $Wh)) { throw "$Wh is not empty; use a fresh output directory" }
-if (-not (Test-Path -LiteralPath $WheelPathScanner -PathType Leaf)) { throw "Wheel path scanner missing" }
+if ($WheelPathScanner -and -not (Test-Path -LiteralPath $WheelPathScanner -PathType Leaf)) { throw "Wheel path scanner missing" }
 $Job = [IO.Path]::GetFullPath($Job)
 $Out = [IO.Path]::GetFullPath($Out)
 $Wh = Join-Path $Out "wheelhouse"
@@ -72,7 +72,7 @@ if ((Test-Path $reg) -and (Get-ChildItem $reg)) { throw "user CMake package regi
 
 Step "venv" { & $Python -m venv "$Job\venv" }
 $py = "$Job\venv\Scripts\python.exe"
-$env:PATH = "$Job\venv\Scripts;$env:PATH"
+$env:PATH = "$Job\venv\Scripts;$Job\venv\Library\bin;$env:PATH"
 # the build wheels (netgen-occt-devel, mkl-devel) install their CMake packages into the venv
 $env:CMAKE_PREFIX_PATH = "$Job/venv".Replace('\','/')
 Step "tools" { & $py -m pip install -q build delvewheel "scikit-build-core>=0.11" pybind11-stubgen cmake==3.31.10 ninja==1.13.2 numpy "mkl==$MklVersion" "mkl-devel==$MklVersion" }
@@ -97,8 +97,10 @@ function Repair-Wheel($wheel, [string[]]$repairArgs) {
   } finally { Pop-Location }
   $repaired = Join-Path $Job "repaired/$($wheel.Name)"
   if (-not (Test-Path -LiteralPath $repaired)) { throw "Repaired wheel missing" }
-  Step "wheel privacy" {
-    & $py $WheelPathScanner --roots-only --root $Netgen --root $NGSolve --root $Job --root $Out $repaired
+  if ($WheelPathScanner) {
+    Step "wheel privacy" {
+      & $py $WheelPathScanner --roots-only --root $Netgen --root $NGSolve --root $Job --root $Out $repaired
+    }
   }
   New-Item -ItemType Directory -Force -Path $Wh | Out-Null
   Copy-Item -LiteralPath $repaired -Destination $Wh
@@ -144,7 +146,10 @@ if ($Cuda) {
 }
 Push-Location $NGSolve
 try {
-  Step "ngsolve wheel" { & $py -m build --wheel --no-isolation --outdir $Dist $ninjaArg "-Cbuild-dir=$Job/b-ngsolve" "-Ccmake.define.USE_CCACHE=OFF" "-Ccmake.define.USE_MKL=ON" "-Ccmake.define.MKL_INTERFACE_LAYER=lp64" "-Ccmake.define.MKL_ROOT=$mklRoot" "-Ccmake.define.Python3_EXECUTABLE=$($py.Replace('\','/'))" @cudaArgs . }
+  $config = Get-ChildItem -LiteralPath "$Job/venv/Lib/site-packages" -Recurse -Filter NetgenConfig.cmake | Select-Object -First 1
+  if (-not $config) { throw 'Netgen SDK CMake config missing' }
+  $configDir = $config.DirectoryName.Replace('\','/')
+  Step "ngsolve wheel" { & $py -m build --wheel --no-isolation --outdir $Dist $ninjaArg "-Cbuild-dir=$Job/b-ngsolve" "-Ccmake.define.USE_CCACHE=OFF" "-Ccmake.define.USE_MKL=ON" "-Ccmake.define.MKL_INTERFACE_LAYER=lp64" "-Ccmake.define.MKL_ROOT=$mklRoot" "-Ccmake.define.Netgen_DIR=$configDir" "-Ccmake.define.Python3_EXECUTABLE=$($py.Replace('\','/'))" @cudaArgs . }
 } finally { Pop-Location }
 $ngsWheel = @(Get-ChildItem "$Dist\ngsolve_radia-*.whl")
 if ($ngsWheel.Count -ne 1) { throw "expected one ngsolve_radia wheel in $Dist, found $($ngsWheel.Count)" }

@@ -9,14 +9,16 @@ jobs:
   windows-cpu:
     runs-on: [self-hosted, Windows, X64, fork-a100]
     timeout-minutes: 150
-    env:
-      JOB_ROOT: ${{ runner.temp }}/r20-${{ github.run_id }}-${{ github.run_attempt }}
     steps:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
         with:
           fetch-depth: 0
           submodules: recursive
           persist-credentials: false
+      - name: Set job paths
+        shell: pwsh
+        run: |
+          "JOB_ROOT=$env:RUNNER_TEMP/r20-$env:GITHUB_RUN_ID-$env:GITHUB_RUN_ATTEMPT" >> $env:GITHUB_ENV
       - name: Build and test CPU wheels
         shell: pwsh
         run: |

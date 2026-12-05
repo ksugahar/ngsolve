@@ -281,7 +281,7 @@ SolveReport System::solve(const double* rhs_re, const double* rhs_im, const doub
                                                     m.op.re.p, constrained.p);
                 ck_kernels("cuDSS constrained values");
                 ngla::SolveAssembledDeviceCsr(n, plan.nnz, plan.rowptr.p, plan.columns.p,
-                                               constrained.p, br.p, xr.p);
+                                               constrained.p, br.p, xr.p, m.timing);
             }
         } else
 #endif

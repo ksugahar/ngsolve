@@ -194,7 +194,8 @@ namespace
 {
   // heap sizes set by SetHeapSize; a heap is re-created when heap_gen changed
   std::mutex heapsize_mutex;
-  std::atomic<size_t> glh_size { 10*1000*1000 };
+  // The single-thread heap must fit high-order GridFunction::Set workspaces.
+  std::atomic<size_t> glh_size { 64*1000*1000 };
   std::atomic<size_t> heap_gen { 0 };
 
   struct ThreadHeaps

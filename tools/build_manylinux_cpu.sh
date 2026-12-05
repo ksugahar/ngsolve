@@ -1,0 +1,57 @@
+#!/usr/bin/env bash
+# Build the paired CPython 3.12 CPU wheels inside manylinux_2_28 x86_64.
+# Usage: build_manylinux_cpu.sh NETGEN NGSOLVE WORK OUTPUT [JOBS]
+set -Eeuo pipefail
+
+netgen=$(realpath "$1")
+ngsolve=$(realpath "$2")
+work=$(realpath -m "$3")
+out=$(realpath -m "$4")
+jobs=${5:-16}
+test "$(uname -m)" = x86_64
+test -x /opt/python/cp312-cp312/bin/python
+test ! -e "$out/wheelhouse"
+mkdir -p "$work" "$out/wheelhouse" "$out/unrepaired"
+ng_sha=$(git -C "$netgen" rev-parse HEAD)
+ngs_sha=$(git -C "$ngsolve" rev-parse HEAD)
+test "$(git -C "$ngsolve" rev-parse HEAD:external_dependencies/netgen)" = "$ng_sha"
+printf 'netgen=%s\nngsolve=%s\n' "$ng_sha" "$ngs_sha" > "$out/sources.txt"
+
+export CMAKE_BUILD_PARALLEL_LEVEL=$jobs CMAKE_GENERATOR=Ninja NETGEN_ARCH=avx2
+export OMP_NUM_THREADS=1 MKL_NUM_THREADS=1 OPENBLAS_NUM_THREADS=1
+export MKL_INTERFACE_LAYER=LP64 MKL_THREADING_LAYER=SEQUENTIAL
+export PYTHONDONTWRITEBYTECODE=1
+/opt/python/cp312-cp312/bin/python -m venv "$work/venv"
+py=$work/venv/bin/python
+export PATH="$work/venv/bin:$PATH" CMAKE_PREFIX_PATH="$work/venv"
+"$py" -m pip install build==1.6.1 auditwheel==6.8.2 patchelf==0.19.3.0 \
+    scikit-build-core==1.1.2 pybind11-stubgen==3.0.0 cmake==3.31.10 ninja==1.13.2 \
+    numpy==2.5.5 netgen-occt-devel==8.0.1 mkl==2026.2.1 mkl-devel==2026.2.1
+"$py" -m pip freeze > "$out/build-freeze.txt"
+inc=$("$py" -c 'import sysconfig; print(sysconfig.get_path("include"))')
+common=(-Ccmake.define.Python3_EXECUTABLE="$py" -Ccmake.define.Python3_INCLUDE_DIR="$inc"
+        -Ccmake.define.CMAKE_MAKE_PROGRAM="$work/venv/bin/ninja" -Ccmake.define.USE_CCACHE=OFF)
+repair=(--plat manylinux_2_28_x86_64 --exclude 'libTK*' --exclude 'libngcore.so*' --exclude 'libnglib.so*')
+"$py" -m build --wheel --no-isolation --outdir "$out/unrepaired" \
+    -Cbuild-dir="$work/netgen" "${common[@]}" -Ccmake.define.USE_GUI=OFF -Ccmake.define.USE_MPI=OFF "$netgen"
+"$py" -m auditwheel repair "${repair[@]}" -w "$out/wheelhouse" "$out"/unrepaired/netgen_mesher_radia-*.whl
+"$py" -m pip install --no-deps "$out"/wheelhouse/netgen_mesher_radia-*.whl
+
+netgen_cmake=$("$py" -c 'from netgen.config import get_cmake_dir; print(get_cmake_dir())')
+mkl_rt=$(find "$work/venv/lib" -maxdepth 1 -name 'libmkl_rt.so.*' -type f -print -quit)
+test -f "$mkl_rt"
+export NGSOLVE_BLAS_REQUIREMENT='mkl>=2026,<2027'
+"$py" -m build --wheel --no-isolation --outdir "$out/unrepaired" \
+    -Cbuild-dir="$work/ngsolve" "${common[@]}" -Ccmake.define.USE_SUPERBUILD=OFF \
+    -Ccmake.define.USE_CUDA=OFF -Ccmake.define.USE_UMFPACK=OFF -Ccmake.define.BUILD_STUB_FILES=OFF \
+    -Ccmake.define.Netgen_DIR="$netgen_cmake" -Ccmake.define.USE_MKL=ON \
+    -Ccmake.define.MKL_ROOT="$work/venv" -Ccmake.define.MKL_LINK=sdl \
+    -Ccmake.define.LAPACK_LIBRARIES="$mkl_rt" "$ngsolve"
+grep -F "$mkl_rt" "$work/ngsolve/CMakeCache.txt" > "$out/mkl-link.txt"
+"$py" -m auditwheel repair "${repair[@]}" --exclude 'libmkl_*' --exclude 'libiomp5.so' \
+    -w "$out/wheelhouse" "$out"/unrepaired/ngsolve_radia-*.whl
+for wheel in "$out"/wheelhouse/*.whl; do
+    printf '\n== %s ==\n' "$(basename "$wheel")"
+    "$py" -m auditwheel show "$wheel"
+done > "$out/auditwheel-show.txt" 2>&1
+(cd "$out/wheelhouse"; sha256sum *.whl) > "$out/wheels.sha256"

@@ -11,7 +11,9 @@ name = "ngsolve-radia"
 # dependencies is dynamic: netgen-mesher-radia must be pinned to the *exact* version
 # ngsolve was built/linked against (ABI compatibility), which is only known at
 # build time -- see tests/ngsolve_metadata.py.
-dynamic = ["version", "dependencies"]
+# radia-rNN uses 6.2.2608.post<NN>00 (r20: post2000, r21: post2100).
+version = "6.2.2608.post2000"
+dynamic = ["dependencies"]
 description = "NGSolve finite element library"
 authors = [{ name = "The NGSolve team" }]
 license = "LGPL-2.1-only"
@@ -24,10 +26,6 @@ test = ["pytest", "scipy", "numpy"]
 cmake.version = ">=3.16"
 build-dir = "build/{wheel_tag}"
 experimental = true # required to use the local version-metadata provider (tests/ngsolve_metadata.py)
-
-[tool.scikit-build.metadata.version]
-provider = "ngsolve_metadata"
-provider-path = "tests"
 
 [tool.scikit-build.metadata.dependencies]
 provider = "ngsolve_metadata"

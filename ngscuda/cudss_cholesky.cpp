@@ -172,7 +172,8 @@ namespace ngla
   }
 
   void SolveAssembledDeviceCsr (int n, int nnz, const int * rows, const int * cols,
-                                const double * values, const double * rhs, double * solution)
+                                const double * values, const double * rhs, double * solution,
+                                std::vector<std::pair<std::string, double>> & timings)
   {
     const auto & api = Api();
     struct SolveState
@@ -209,8 +210,9 @@ namespace ngla
                               CUDSS_R_64F, CUDSS_LAYOUT_COL_MAJOR), "create assembled RHS descriptor");
     Check (api.MatrixCreateDn(&state.result, n, 1, n, solution,
                               CUDSS_R_64F, CUDSS_LAYOUT_COL_MAJOR), "create assembled solution descriptor");
-    const auto execute = [&](cudssPhase_t phase, const char * label)
+    const auto execute = [&](cudssPhase_t phase, const char * label, const char * metric)
     {
+      auto start = std::chrono::steady_clock::now();
       Check (api.Execute(state.handle, phase, state.config, state.data,
                          state.matrix, state.result, state.right), label);
       CheckCuda (cudaStreamSynchronize(nullptr), label);

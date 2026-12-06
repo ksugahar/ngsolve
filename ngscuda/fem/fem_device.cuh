@@ -11,6 +11,7 @@
 #include <climits>
 #include <cmath>
 #include <cstdint>
+#include <limits>
 #include <map>
 #include <memory>
 #include <stdexcept>
@@ -20,8 +21,16 @@
 
 namespace ngs_cuda::fem {
 
+using SparseIndex = std::int64_t;
 constexpr int TH = 256;
-inline int blocks_of(long long n) { return int((std::max<long long>(n, 1) + TH - 1) / TH); }
+inline int blocks_of(SparseIndex n) {
+    const auto blocks = std::max<SparseIndex>(1, n / TH + (n % TH != 0));
+    if (blocks > INT_MAX) throw std::runtime_error("CUDA launch exceeds the grid capacity");
+    return int(blocks);
+}
+__device__ inline SparseIndex sparse_thread() {
+    return SparseIndex(blockIdx.x) * blockDim.x + threadIdx.x;
+}
 
 inline void ck(cudaError_t status, const char* where) {
     if (status != cudaSuccess)
@@ -76,6 +85,8 @@ public:
     ~Dev() { release(); }
     void allocate(size_t count, const char* name) {
         release();
+        if (count > std::numeric_limits<size_t>::max() / sizeof(T))
+            throw std::runtime_error(std::string(name) + ": device byte count overflow");
         const size_t bytes = std::max<size_t>(count, 1) * sizeof(T);
         check_reserve(bytes, name);
         ck(cudaMalloc(&p, bytes), name);
@@ -125,56 +136,101 @@ inline int bits_for(long long values) {
     return bits;
 }
 
-__global__ void k_widen(int n, const int* counts, long long* out) {
-    int i = blockIdx.x * blockDim.x + threadIdx.x;
-    if (i < n) out[i] = counts[i];
-    else if (i == n) out[i] = 0;
-}
-__global__ void k_narrow(int n, const long long* in, int* out) {
-    int i = blockIdx.x * blockDim.x + threadIdx.x;
-    if (i <= n) out[i] = int(in[i]);
-}
-// counts -> row pointers on the device; only the total crosses as a control scalar.
-inline int rowptr_from_counts(Ledger& ledger, const int* counts, int n, Dev<int>& rowptr, const char* name) {
-    Dev<long long> wide(size_t(n) + 1, name), sums(size_t(n) + 1, name);
-    k_widen<<<blocks_of(n + 1), TH>>>(n, counts, wide.p);
-    size_t bytes = 0;
-    ck(cub::DeviceScan::ExclusiveSum(nullptr, bytes, wide.p, sums.p, n + 1), name);
-    Dev<unsigned char> scratch(bytes, name);
-    ck(cub::DeviceScan::ExclusiveSum(scratch.p, bytes, wide.p, sums.p, n + 1), name);
-    const long long total = read_scalar(ledger, sums.p + n);
-    if (total < 0 || total > INT_MAX - TH)
-        throw std::runtime_error(std::string(name) + ": row pointer exceeds int32 capacity, total " + std::to_string(total));
-    rowptr.allocate(size_t(n) + 1, name);
-    k_narrow<<<blocks_of(n + 1), TH>>>(n, sums.p, rowptr.p);
-    ck_kernels(name);
-    return int(total);
+template <class Count>
+__global__ void k_widen(SparseIndex n, const Count* counts, SparseIndex* out) {
+    const auto i = sparse_thread();
+    if (i <= n) out[i] = i == n ? 0 : counts[i];
 }
 
-__global__ void k_iota(int n, int* out) {
-    int i = blockIdx.x * blockDim.x + threadIdx.x;
+// Only the total crosses to the host, as a control scalar.
+template <class Count>
+inline SparseIndex rowptr_from_counts(Ledger& ledger, const Count* counts, SparseIndex n,
+                                      Dev<SparseIndex>& rowptr, const char* name) {
+    Dev<SparseIndex> wide(size_t(n) + 1, name);
+    rowptr.allocate(size_t(n) + 1, name);
+    k_widen<<<blocks_of(n + 1), TH>>>(n, counts, wide.p);
+    size_t bytes = 0;
+    ck(cub::DeviceScan::ExclusiveSum(nullptr, bytes, wide.p, rowptr.p, n + 1), name);
+    Dev<unsigned char> scratch(bytes, name);
+    ck(cub::DeviceScan::ExclusiveSum(scratch.p, bytes, wide.p, rowptr.p, n + 1), name);
+    const auto total = read_scalar(ledger, rowptr.p + n);
+    if (total < 0)
+        throw std::runtime_error(std::string(name) + ": negative sparse offset total");
+    return total;
+}
+
+__global__ void k_iota(SparseIndex n, SparseIndex* out) {
+    const auto i = sparse_thread();
     if (i < n) out[i] = i;
 }
-__global__ void k_decode_keys(int nu, int colbits, const uint64_t* keys, int* counts, int* columns) {
-    int u = blockIdx.x * blockDim.x + threadIdx.x;
+__global__ void k_decode_keys(SparseIndex nu, int colbits, const uint64_t* keys, int* counts, SparseIndex* columns) {
+    const auto u = sparse_thread();
     if (u >= nu) return;
-    atomicAdd(counts + int(keys[u] >> colbits), 1);
-    columns[u] = int(keys[u] & ((uint64_t(1) << colbits) - 1));
+    atomicAdd(counts + (keys[u] >> colbits), 1);
+    columns[u] = SparseIndex(keys[u] & ((uint64_t(1) << colbits) - 1));
+}
+
+__global__ void k_run_heads(SparseIndex n, const uint64_t* keys, SparseIndex* heads) {
+    const auto i = sparse_thread();
+    if (i <= n) heads[i] = i < n && (i == 0 || keys[i] != keys[i - 1]);
+}
+__global__ void k_extract_runs(SparseIndex n, const uint64_t* keys, const SparseIndex* ordinals,
+                               uint64_t* unique, SparseIndex* starts) {
+    const auto i = sparse_thread();
+    if (i == n) starts[ordinals[n]] = n;
+    if (i >= n || (i != 0 && keys[i] == keys[i - 1])) return;
+    unique[ordinals[i]] = keys[i];
+    starts[ordinals[i]] = i;
+}
+
+// CUDA 12.8's run-length primitive takes int items. For larger arrays use the
+// 64-bit scan API to number the starts of equal-key runs.
+inline SparseIndex collect_runs(Ledger& ledger, const uint64_t* sorted, SparseIndex n,
+                                Dev<uint64_t>& unique, Dev<SparseIndex>& starts, const char* name) {
+    size_t bytes = 0;
+    if (n <= INT_MAX) {
+        unique.allocate(n, name);
+        Dev<int> runs(n, name), count(1, name);
+        ck(cub::DeviceRunLengthEncode::Encode(nullptr, bytes, sorted, unique.p, runs.p, count.p, int(n)), name);
+        {
+            Dev<unsigned char> scratch(bytes, name);
+            ck(cub::DeviceRunLengthEncode::Encode(scratch.p, bytes, sorted, unique.p, runs.p, count.p, int(n)), name);
+        }
+        const auto nnz = read_scalar(ledger, count.p);
+        if (rowptr_from_counts(ledger, runs.p, nnz, starts, name) != n)
+            throw std::runtime_error(std::string(name) + ": run lengths do not cover the triples");
+        return nnz;
+    }
+    Dev<SparseIndex> heads(size_t(n) + 1, name), ordinals(size_t(n) + 1, name);
+    k_run_heads<<<blocks_of(n + 1), TH>>>(n, sorted, heads.p);
+    ck(cub::DeviceScan::ExclusiveSum(nullptr, bytes, heads.p, ordinals.p, n + 1), name);
+    {
+        Dev<unsigned char> scratch(bytes, name);
+        ck(cub::DeviceScan::ExclusiveSum(scratch.p, bytes, heads.p, ordinals.p, n + 1), name);
+    }
+    heads.release();
+    const auto nnz = read_scalar(ledger, ordinals.p + n);
+    unique.allocate(nnz, name);
+    starts.allocate(size_t(nnz) + 1, name);
+    k_extract_runs<<<blocks_of(n + 1), TH>>>(n, sorted, ordinals.p, unique.p, starts.p);
+    ck_kernels(name);
+    return nnz;
 }
 
 // Triples sorted by (row, column). order[k] names the source slot of sorted
 // entry k; slots starts[u]..starts[u+1] of order sum into nonzero u. The row
 // and column come from the key, so the pattern is built on the device only.
 struct Plan {
-    int rows = 0, cols = 0, triples = 0, nnz = 0;
-    Dev<int> order, starts, rowptr, columns;
+    int rows = 0, cols = 0;
+    SparseIndex triples = 0, nnz = 0;
+    Dev<SparseIndex> order, starts, rowptr, columns;
 };
-inline Plan make_plan(Ledger& ledger, Dev<uint64_t>& keys, int triples, int rows, int cols, const char* name) {
+inline Plan make_plan(Ledger& ledger, Dev<uint64_t>& keys, SparseIndex triples, int rows, int cols, const char* name) {
     Plan plan;
     plan.rows = rows; plan.cols = cols; plan.triples = triples;
     const int colbits = bits_for(cols), totalbits = colbits + bits_for(rows);
     if (totalbits > 62) throw std::runtime_error(std::string(name) + ": key width exceeded");
-    Dev<int> index(triples, name);
+    Dev<SparseIndex> index(triples, name);
     plan.order.allocate(triples, name);
     Dev<uint64_t> sorted(triples, name);
     k_iota<<<blocks_of(triples), TH>>>(triples, index.p);
@@ -185,33 +241,24 @@ inline Plan make_plan(Ledger& ledger, Dev<uint64_t>& keys, int triples, int rows
         ck(cub::DeviceRadixSort::SortPairs(scratch.p, bytes, keys.p, sorted.p, index.p, plan.order.p, triples, 0, totalbits), name);
     }
     index.release();
-    Dev<uint64_t> unique(triples, name);
-    Dev<int> runs(triples, name), count(1, name);
-    bytes = 0;
-    ck(cub::DeviceRunLengthEncode::Encode(nullptr, bytes, sorted.p, unique.p, runs.p, count.p, triples), name);
-    {
-        Dev<unsigned char> scratch(bytes, name);
-        ck(cub::DeviceRunLengthEncode::Encode(scratch.p, bytes, sorted.p, unique.p, runs.p, count.p, triples), name);
-    }
-    plan.nnz = read_scalar(ledger, count.p);
-    int check = rowptr_from_counts(ledger, runs.p, plan.nnz, plan.starts, name);
-    if (check != triples) throw std::runtime_error(std::string(name) + ": run lengths do not cover the triples");
+    Dev<uint64_t> unique;
+    plan.nnz = collect_runs(ledger, sorted.p, triples, unique, plan.starts, name);
     Dev<int> rowcount(rows, name);
     rowcount.zero();
     plan.columns.allocate(plan.nnz, name);
     k_decode_keys<<<blocks_of(plan.nnz), TH>>>(plan.nnz, colbits, unique.p, rowcount.p, plan.columns.p);
-    check = rowptr_from_counts(ledger, rowcount.p, rows, plan.rowptr, name);
+    const auto check = rowptr_from_counts(ledger, rowcount.p, rows, plan.rowptr, name);
     if (check != plan.nnz) throw std::runtime_error(std::string(name) + ": row counts do not cover the pattern");
     ck_kernels(name);
     return plan;
 }
 
 template <class S>
-__global__ void k_reduce(int nnz, const int* starts, const int* order, const S* source, S* out) {
-    int u = blockIdx.x * blockDim.x + threadIdx.x;
+__global__ void k_reduce(SparseIndex nnz, const SparseIndex* starts, const SparseIndex* order, const S* source, S* out) {
+    const auto u = sparse_thread();
     if (u >= nnz) return;
     S sum = source[order[starts[u]]];
-    for (int k = starts[u] + 1; k < starts[u + 1]; ++k) sum += source[order[k]];
+    for (auto k = starts[u] + 1; k < starts[u + 1]; ++k) sum += source[order[k]];
     out[u] = sum;
 }
 template <class S> void reduce(const Plan& plan, const S* source, S* out) {
@@ -220,13 +267,14 @@ template <class S> void reduce(const Plan& plan, const S* source, S* out) {
 
 struct CsrView {
     int n = 0, m = 0;
-    const int* rowptr = nullptr;
-    const int* columns = nullptr;
+    const SparseIndex* rowptr = nullptr;
+    const SparseIndex* columns = nullptr;
     const double* values = nullptr;
 };
 struct Csr {
-    int n = 0, m = 0, nnz = 0;
-    Dev<int> rowptr, columns;
+    int n = 0, m = 0;
+    SparseIndex nnz = 0;
+    Dev<SparseIndex> rowptr, columns;
     Dev<double> values;
     CsrView view() const { return CsrView{n, m, rowptr.p, columns.p, values.p}; }
 };
@@ -234,37 +282,38 @@ struct Csr {
 // Shared AMS/AMG primitives (multiply, relax, residual, mask, dense action).
 #include "../ams_amg_kernels.cuh"
 
-__global__ void k_row_of_entry(int n, const int* rowptr, int* rowof) {
+__global__ void k_row_of_entry(int n, const SparseIndex* rowptr, SparseIndex* rowof) {
     int i = blockIdx.x * blockDim.x + threadIdx.x;
     if (i >= n) return;
-    for (int k = rowptr[i]; k < rowptr[i + 1]; ++k) rowof[k] = i;
+    for (auto k = rowptr[i]; k < rowptr[i + 1]; ++k) rowof[k] = i;
 }
-__global__ void k_count_columns(int nnz, const int* columns, int* counts) {
-    int k = blockIdx.x * blockDim.x + threadIdx.x;
+__global__ void k_count_columns(SparseIndex nnz, const SparseIndex* columns, int* counts) {
+    const auto k = sparse_thread();
     if (k < nnz) atomicAdd(counts + columns[k], 1);
 }
-__global__ void k_permute_int(int count, const int* order, const int* source, int* out) {
-    int k = blockIdx.x * blockDim.x + threadIdx.x;
+__global__ void k_permute_index(SparseIndex count, const SparseIndex* order, const SparseIndex* source, SparseIndex* out) {
+    const auto k = sparse_thread();
     if (k < count) out[k] = source[order[k]];
 }
-__global__ void k_permute_double(int count, const int* order, const double* source, double* out) {
-    int k = blockIdx.x * blockDim.x + threadIdx.x;
+__global__ void k_permute_double(SparseIndex count, const SparseIndex* order, const double* source, double* out) {
+    const auto k = sparse_thread();
     if (k < count) out[k] = source[order[k]];
 }
 
 // Stable sort by column keeps each transposed row ordered.
 struct TransposeMap {
-    Dev<int> order, rowptr, columns;
-    int nnz = 0;
+    Dev<SparseIndex> order, rowptr, columns;
+    SparseIndex nnz = 0;
 };
-inline TransposeMap transpose_map(Ledger& ledger, int n, int m, int nnz, const int* rowptr, const int* columns, const char* name) {
+inline TransposeMap transpose_map(Ledger& ledger, int n, int m, SparseIndex nnz, const SparseIndex* rowptr, const SparseIndex* columns, const char* name) {
     TransposeMap map;
     map.nnz = nnz;
-    Dev<int> keys(nnz, name), sortedkeys(nnz, name), index(nnz, name), rowof(nnz, name), counts(m, name);
+    Dev<SparseIndex> keys(nnz, name), sortedkeys(nnz, name), index(nnz, name), rowof(nnz, name);
+    Dev<int> counts(m, name);
     map.order.allocate(nnz, name);
     k_iota<<<blocks_of(nnz), TH>>>(nnz, index.p);
     k_row_of_entry<<<blocks_of(n), TH>>>(n, rowptr, rowof.p);
-    ck(cudaMemcpy(keys.p, columns, size_t(nnz) * sizeof(int), cudaMemcpyDeviceToDevice), name);
+    ck(cudaMemcpy(keys.p, columns, size_t(nnz) * sizeof(SparseIndex), cudaMemcpyDeviceToDevice), name);
     size_t bytes = 0;
     const int bits = bits_for(m);
     ck(cub::DeviceRadixSort::SortPairs(nullptr, bytes, keys.p, sortedkeys.p, index.p, map.order.p, nnz, 0, bits), name);
@@ -274,14 +323,14 @@ inline TransposeMap transpose_map(Ledger& ledger, int n, int m, int nnz, const i
     }
     counts.zero();
     k_count_columns<<<blocks_of(nnz), TH>>>(nnz, columns, counts.p);
-    int total = rowptr_from_counts(ledger, counts.p, m, map.rowptr, name);
+    const auto total = rowptr_from_counts(ledger, counts.p, m, map.rowptr, name);
     if (total != nnz) throw std::runtime_error(std::string(name) + ": transpose lost entries");
     map.columns.allocate(nnz, name);
-    k_permute_int<<<blocks_of(nnz), TH>>>(nnz, map.order.p, rowof.p, map.columns.p);
+    k_permute_index<<<blocks_of(nnz), TH>>>(nnz, map.order.p, rowof.p, map.columns.p);
     ck_kernels(name);
     return map;
 }
-inline Csr transpose(Ledger& ledger, const CsrView& a, int nnz, const char* name) {
+inline Csr transpose(Ledger& ledger, const CsrView& a, SparseIndex nnz, const char* name) {
     TransposeMap map = transpose_map(ledger, a.n, a.m, nnz, a.rowptr, a.columns, name);
     Csr t;
     t.n = a.m; t.m = a.n; t.nnz = nnz;
@@ -295,40 +344,40 @@ inline Csr transpose(Ledger& ledger, const CsrView& a, int nnz, const char* name
 
 // Expand-sort-compress product on the device. An exact zero of A contributes
 // nothing, so identity rows of a constrained operator stay decoupled.
-__global__ void k_product_counts(int n, const int* arp, const int* aci, const double* av, const int* brp, int* counts) {
+__global__ void k_product_counts(int n, const SparseIndex* arp, const SparseIndex* aci, const double* av, const SparseIndex* brp, SparseIndex* counts) {
     int i = blockIdx.x * blockDim.x + threadIdx.x;
     if (i >= n) return;
-    int total = 0;
-    for (int k = arp[i]; k < arp[i + 1]; ++k)
+    SparseIndex total = 0;
+    for (auto k = arp[i]; k < arp[i + 1]; ++k)
         if (av[k] != 0.) total += brp[aci[k] + 1] - brp[aci[k]];
     counts[i] = total;
 }
-__global__ void k_product_expand(int n, int colbits, const int* offsets, const int* arp, const int* aci, const double* av,
-                                 const int* brp, const int* bci, const double* bv, uint64_t* keys, double* values) {
+__global__ void k_product_expand(int n, int colbits, const SparseIndex* offsets, const SparseIndex* arp, const SparseIndex* aci, const double* av,
+                                 const SparseIndex* brp, const SparseIndex* bci, const double* bv, uint64_t* keys, double* values) {
     int i = blockIdx.x * blockDim.x + threadIdx.x;
     if (i >= n) return;
-    int position = offsets[i];
-    for (int k = arp[i]; k < arp[i + 1]; ++k) {
+    auto position = offsets[i];
+    for (auto k = arp[i]; k < arp[i + 1]; ++k) {
         const double a = av[k];
         if (a == 0.) continue;
-        for (int l = brp[aci[k]]; l < brp[aci[k] + 1]; ++l, ++position) {
+        for (auto l = brp[aci[k]]; l < brp[aci[k] + 1]; ++l, ++position) {
             keys[position] = (uint64_t(i) << colbits) | uint64_t(bci[l]);
             values[position] = a * bv[l];
         }
     }
 }
-__global__ void k_segment_sum(int nnz, const int* starts, const double* values, double* out) {
-    int u = blockIdx.x * blockDim.x + threadIdx.x;
+__global__ void k_segment_sum(SparseIndex nnz, const SparseIndex* starts, const double* values, double* out) {
+    const auto u = sparse_thread();
     if (u >= nnz) return;
     double sum = 0;
-    for (int k = starts[u]; k < starts[u + 1]; ++k) sum += values[k];
+    for (auto k = starts[u]; k < starts[u + 1]; ++k) sum += values[k];
     out[u] = sum;
 }
 inline Csr multiply_csr(Ledger& ledger, const CsrView& a, const CsrView& b, const char* name) {
     if (a.m != b.n) throw std::runtime_error(std::string(name) + ": product dimensions disagree");
-    Dev<int> counts(a.n, name), offsets;
+    Dev<SparseIndex> counts(a.n, name), offsets;
     k_product_counts<<<blocks_of(a.n), TH>>>(a.n, a.rowptr, a.columns, a.values, b.rowptr, counts.p);
-    const int triples = rowptr_from_counts(ledger, counts.p, a.n, offsets, name);
+    const auto triples = rowptr_from_counts(ledger, counts.p, a.n, offsets, name);
     counts.release();
     const int colbits = bits_for(b.m), totalbits = colbits + bits_for(a.n);
     Dev<uint64_t> keys(triples, name), sortedkeys(triples, name);
@@ -343,18 +392,10 @@ inline Csr multiply_csr(Ledger& ledger, const CsrView& a, const CsrView& b, cons
         ck(cub::DeviceRadixSort::SortPairs(scratch.p, bytes, keys.p, sortedkeys.p, values.p, sortedvalues.p, triples, 0, totalbits), name);
     }
     keys.release(); values.release();
-    Dev<uint64_t> unique(triples, name);
-    Dev<int> runs(triples, name), count(1, name), starts;
-    bytes = 0;
-    ck(cub::DeviceRunLengthEncode::Encode(nullptr, bytes, sortedkeys.p, unique.p, runs.p, count.p, triples), name);
-    {
-        Dev<unsigned char> scratch(bytes, name);
-        ck(cub::DeviceRunLengthEncode::Encode(scratch.p, bytes, sortedkeys.p, unique.p, runs.p, count.p, triples), name);
-    }
+    Dev<uint64_t> unique;
+    Dev<SparseIndex> starts;
+    const auto nnz = collect_runs(ledger, sortedkeys.p, triples, unique, starts, name);
     sortedkeys.release();
-    const int nnz = read_scalar(ledger, count.p);
-    int check = rowptr_from_counts(ledger, runs.p, nnz, starts, name);
-    if (check != triples) throw std::runtime_error(std::string(name) + ": product runs lost entries");
     Csr c;
     c.n = a.n; c.m = b.m; c.nnz = nnz;
     c.values.allocate(nnz, name);
@@ -363,7 +404,7 @@ inline Csr multiply_csr(Ledger& ledger, const CsrView& a, const CsrView& b, cons
     Dev<int> rowcount(a.n, name);
     rowcount.zero();
     k_decode_keys<<<blocks_of(nnz), TH>>>(nnz, colbits, unique.p, rowcount.p, c.columns.p);
-    check = rowptr_from_counts(ledger, rowcount.p, a.n, c.rowptr, name);
+    const auto check = rowptr_from_counts(ledger, rowcount.p, a.n, c.rowptr, name);
     if (check != nnz) throw std::runtime_error(std::string(name) + ": product rows lost entries");
     ck_kernels(name);
     return c;
@@ -382,19 +423,19 @@ __global__ void k_verify_finite(int n, const double* a, int* flag) {
     int i = blockIdx.x * blockDim.x + threadIdx.x;
     if (i < n && !isfinite(a[i])) atomicExch(flag, 1);
 }
-__global__ void k_l1_norms(int n, const int* rowptr, const double* values, double* l1) {
+__global__ void k_l1_norms(int n, const SparseIndex* rowptr, const double* values, double* l1) {
     int i = blockIdx.x * blockDim.x + threadIdx.x;
     if (i >= n) return;
     double sum = 0;
-    for (int k = rowptr[i]; k < rowptr[i + 1]; ++k) sum += fabs(values[k]);
+    for (auto k = rowptr[i]; k < rowptr[i + 1]; ++k) sum += fabs(values[k]);
     l1[i] = sum > 0 ? sum : 1.;
 }
 // Identity rows on constrained DOFs, with the constrained columns removed.
-__global__ void k_constrain_values(int n, const int* rowptr, const int* columns, const int* free_dofs, const double* in, double* out) {
+__global__ void k_constrain_values(int n, const SparseIndex* rowptr, const SparseIndex* columns, const int* free_dofs, const double* in, double* out) {
     int i = blockIdx.x * blockDim.x + threadIdx.x;
     if (i >= n) return;
-    for (int k = rowptr[i]; k < rowptr[i + 1]; ++k) {
-        const int j = columns[k];
+    for (auto k = rowptr[i]; k < rowptr[i + 1]; ++k) {
+        const auto j = columns[k];
         out[k] = free_dofs[i] ? (free_dofs[j] ? in[k] : 0.) : (i == j ? 1. : 0.);
     }
 }

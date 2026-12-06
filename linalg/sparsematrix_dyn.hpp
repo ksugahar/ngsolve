@@ -63,7 +63,7 @@ namespace ngla
   {
   protected:
     size_t height, width, nblocks;
-    Array<int> colnr;
+    Array<MatrixGraph::ColIdx> colnr;
     Array<TSCAL> data;
     Array<size_t> firsti_colnr, firsti_data;
     Array<int> cum_block_size;

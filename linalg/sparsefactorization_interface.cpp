@@ -62,7 +62,7 @@ shared_ptr<BaseSparseMatrix> ExtractTri(shared_ptr<const BaseSparseMatrix> mat, 
     if(!p_real && !p_complex)
         throw Exception("ExtractTri: matrix not derived from SparseMatrix");
 
-    Array<int> rowi, coli;
+    Array<MatrixGraph::ColIdx> rowi, coli;
     Array<double> vals_real;
     Array<Complex> vals_complex;
 

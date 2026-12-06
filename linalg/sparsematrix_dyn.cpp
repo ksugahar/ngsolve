@@ -150,8 +150,8 @@ namespace ngla
          for (size_t i : myrange)
            {
              TSCAL * pdata = &data[firsti_data[i]];
-             int firsti = firsti_colnr[i];
-             int nexti = firsti_colnr[i+1];
+             const size_t firsti = firsti_colnr[i];
+             const size_t nexti = firsti_colnr[i+1];
              //int * pcol = &colnr[firsti];
              TSCAL * py = &fy(cum_block_size[i]);
              int bs = cum_block_size[i+1]-cum_block_size[i];

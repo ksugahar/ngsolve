@@ -8,6 +8,8 @@
 /**************************************************************************/
 
 
+#include <cstdint>
+
 #include "vvector.hpp"
 #include "basematrix.hpp"
 
@@ -57,7 +59,7 @@ namespace ngla
   class NGS_DLL_HEADER MatrixGraph : public BaseMatrix
   {
   public:
-    typedef int ColIdx;
+    using ColIdx = std::int64_t;
   protected:
     /// number of rows
     size_t size;
@@ -67,7 +69,6 @@ namespace ngla
     size_t nze; 
 
     /// column numbers
-    // Array<int, size_t> colnr;
     NumaDistributedArray<ColIdx> colnr;
 
     /// pointer to first in row
@@ -108,7 +109,7 @@ namespace ngla
     size_t GetPositionTest (size_t i, size_t j) const;
 
     /// find positions of n sorted elements, overwrite pos, exception for unused
-    void GetPositionsSorted (size_t row, size_t n, int * pos) const;
+    void GetPositionsSorted (size_t row, size_t n, size_t * pos) const;
 
     /// returns position of new element
     size_t CreatePosition (size_t i, size_t j);
@@ -124,7 +125,7 @@ namespace ngla
     FlatArray<ColIdx> GetRowIndices(size_t i) const
     { return FlatArray<ColIdx> (firsti[i+1]-firsti[i], colnr+firsti[i]); }      
 
-    size_t First (int i) const { return firsti[i]; }
+    size_t First (size_t i) const { return firsti[i]; }
     FlatArray<size_t> GetFirstArray () const  { return firsti; } 
 
     void FindSameNZE();
@@ -493,15 +494,32 @@ namespace ngla
       SetEntrySize ();
     }
 
+  private:
+    template <class TI>
+    static shared_ptr<SparseMatrix> CreateFromCOOImpl (FlatArray<TI> i, FlatArray<TI> j,
+                                                       FlatArray<TM> val, size_t h, size_t w);
+  public:
     static shared_ptr<SparseMatrix> CreateFromCOO (FlatArray<int> i, FlatArray<int> j,
+                                                   FlatArray<TM> val, size_t h, size_t w);
+    static shared_ptr<SparseMatrix> CreateFromCOO (FlatArray<ColIdx> i, FlatArray<ColIdx> j,
                                                    FlatArray<TM> val, size_t h, size_t w);
       
     virtual ~SparseMatrix ();
 
     size_t Height() const { return size; }
     size_t Width() const { return width; }
-    virtual int VHeight() const override { return size; }
-    virtual int VWidth() const override { return width; }
+    virtual int VHeight() const override
+    {
+      if (size > size_t(std::numeric_limits<int>::max()))
+        throw Exception("SparseMatrix height exceeds the legacy matrix interface");
+      return int(size);
+    }
+    virtual int VWidth() const override
+    {
+      if (width > size_t(std::numeric_limits<int>::max()))
+        throw Exception("SparseMatrix width exceeds the legacy matrix interface");
+      return int(width);
+    }
     virtual tuple<size_t, size_t> Shape() const override { return { size, width }; }
     
     // the scalar of the vectors the matrix creates

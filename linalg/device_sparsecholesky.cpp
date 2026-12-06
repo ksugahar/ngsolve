@@ -826,10 +826,7 @@ namespace ngla
     dev_bincoming_trans = device->NewBuffer<int> (max<size_t>(ntopblocks,1), MemType::Device);
     dev_bcnt = device->NewBuffer<int> (2, MemType::Device);
 
-    Array<int> device_columns(rowindex2.Size());
-    for (auto i : Range(rowindex2))
-      device_columns[i] = int(rowindex2[i]);
-    dev_rowindex2 = Upload<int> (*device, device_columns);
+    dev_rowindex2 = Upload<int> (*device, mat.GetRowIndex2());
     dev_firstinrow = Upload<int> (*device, hfirstinrow);
     dev_lfact = Upload<T> (*device, hlfact);
     dev_diag = Upload<T> (*device, hdiag);

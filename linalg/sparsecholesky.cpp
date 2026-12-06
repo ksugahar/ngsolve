@@ -162,7 +162,9 @@ namespace ngla
     // (*testout) << "diag a = ";
     // for ( int i=0; i<a->Height(); i++ ) (*testout) << i << ", " << a(i,i) << endl;
 
-    int n = a->VHeight();
+    if (a->Height() > size_t(std::numeric_limits<int>::max()))
+      throw Exception("Sparse Cholesky dimension exceeds the int range");
+    int n = a->Height();
     height = n;
 
     hermitian = a->IsHermitian();
@@ -406,12 +408,12 @@ namespace ngla
     nze = cnt;
 
     if (n > 2000)
-      cout << IM(4) << " " << cnt*sizeof(TM)+cnt_master*sizeof(MatrixGraph::ColIdx) << " Bytes " << flush;
+      cout << IM(4) << " " << cnt*sizeof(TM)+cnt_master*sizeof(int) << " Bytes " << flush;
     //cout << IM(4) <<"(cnt="<<cnt<<", sizeof(TM)="<<sizeof(TM)<< ", cnt_master=" << cnt_master << ", sizeof(int)=" << sizeof(int) <<") " << flush;
 
 
     /* 
-     *testout << " Sparse Cholesky mem needed " << double(cnt*sizeof(TM)+cnt_master*sizeof(MatrixGraph::ColIdx))*1e-6 << " MBytes " << endl;
+     *testout << " Sparse Cholesky mem needed " << double(cnt*sizeof(TM)+cnt_master*sizeof(int))*1e-6 << " MBytes " << endl;
      */  
 
     firstinrow.SetSize(nused+1);
@@ -681,7 +683,7 @@ namespace ngla
     // to avoid aliasing:
     size_t * hfirstinrow = firstinrow.Addr(0);
     size_t * hfirstinrow_ri = firstinrow_ri.Addr(0);
-    const auto * hrowindex2 = rowindex2.Data();
+    int * hrowindex2 = rowindex2.Addr(0);
     TM * hlfact = lfact.Addr(0);
     
     // enum { BS = 4 };
@@ -885,7 +887,7 @@ namespace ngla
 
                   for (int k = j+1+l; k < mi; k++)
                     {
-                      auto kk = hrowindex2[firsti_ri+k];
+                      int kk = hrowindex2[firsti_ri+k];
 
                       while (hrowindex2[firstj_ri] != kk)
                         {
@@ -924,7 +926,7 @@ namespace ngla
 
 	    for (int k = j+1; k < mi; k++)
 	      {
-		auto kk = hrowindex2[firsti_ri+k];
+		int kk = hrowindex2[firsti_ri+k];
 		while (hrowindex2[firstj_ri] != kk)
 		  {
 		    firstj++;
@@ -1041,7 +1043,7 @@ namespace ngla
     // to avoid aliasing:
     size_t * hfirstinrow = firstinrow.Addr(0);
     size_t * hfirstinrow_ri = firstinrow_ri.Addr(0);
-    const auto * hrowindex2 = rowindex2.Data();
+    int * hrowindex2 = rowindex2.Addr(0);
     TM * hlfact = lfact.Addr(0);
    
     // #define CHOLESKY_ORIGINAL

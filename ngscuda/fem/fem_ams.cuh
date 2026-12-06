@@ -9,7 +9,7 @@ namespace ngs_cuda::fem {
 
 // Edge row: first the low vertex with -1, then the high vertex with +1. Columns
 // stay sorted because the low vertex number comes first.
-__global__ void k_edge_pattern(int nedge, const int* edge_vertices, SparseIndex* rp, SparseIndex* ci) {
+__global__ void k_edge_pattern(int nedge, const int* edge_vertices, SparseIndex* rp, int* ci) {
     const int e = blockIdx.x * blockDim.x + threadIdx.x;
     if (e > nedge) return;
     const auto offset = SparseIndex{2} * e;
@@ -33,7 +33,7 @@ __global__ void k_interpolation_values(int nedge, int direction, const int* edge
     values[SparseIndex{2} * e + 1] = 0.5 * delta;
 }
 // A row with no nonzero value keeps unit diagonal when it has a diagonal entry.
-__global__ void k_fix_zero_rows(int n, const SparseIndex* rp, const SparseIndex* ci, double* av) {
+__global__ void k_fix_zero_rows(int n, const SparseIndex* rp, const int* ci, double* av) {
     const int i = blockIdx.x * blockDim.x + threadIdx.x;
     if (i >= n) return;
     double sum = 0;
@@ -71,7 +71,7 @@ public:
         a_.columns.allocate(size_t(nnz), name);
         a_.values.allocate(size_t(nnz), name);
         ck(cudaMemcpy(a_.rowptr.p, source.rowptr, (size_t(n_) + 1) * sizeof(SparseIndex), cudaMemcpyDeviceToDevice), name);
-        ck(cudaMemcpy(a_.columns.p, source.columns, size_t(nnz) * sizeof(SparseIndex), cudaMemcpyDeviceToDevice), name);
+        ck(cudaMemcpy(a_.columns.p, source.columns, size_t(nnz) * sizeof(int), cudaMemcpyDeviceToDevice), name);
         k_constrain_values<<<blocks_of(n_), TH>>>(n_, source.rowptr, source.columns, free_dofs, values, a_.values.p);
         l1_.allocate(size_t(n_), name);
         k_l1_norms<<<blocks_of(n_), TH>>>(n_, a_.rowptr.p, a_.values.p, l1_.p);

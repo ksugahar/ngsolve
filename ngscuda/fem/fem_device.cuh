@@ -163,11 +163,11 @@ __global__ void k_iota(SparseIndex n, SparseIndex* out) {
     const auto i = sparse_thread();
     if (i < n) out[i] = i;
 }
-__global__ void k_decode_keys(SparseIndex nu, int colbits, const uint64_t* keys, int* counts, SparseIndex* columns) {
+__global__ void k_decode_keys(SparseIndex nu, int colbits, const uint64_t* keys, int* counts, int* columns) {
     const auto u = sparse_thread();
     if (u >= nu) return;
     atomicAdd(counts + (keys[u] >> colbits), 1);
-    columns[u] = SparseIndex(keys[u] & ((uint64_t(1) << colbits) - 1));
+    columns[u] = int(keys[u] & ((uint64_t(1) << colbits) - 1));
 }
 
 __global__ void k_run_heads(SparseIndex n, const uint64_t* keys, SparseIndex* heads) {
@@ -223,7 +223,8 @@ inline SparseIndex collect_runs(Ledger& ledger, const uint64_t* sorted, SparseIn
 struct Plan {
     int rows = 0, cols = 0;
     SparseIndex triples = 0, nnz = 0;
-    Dev<SparseIndex> order, starts, rowptr, columns;
+    Dev<SparseIndex> order, starts, rowptr;
+    Dev<int> columns;
 };
 inline Plan make_plan(Ledger& ledger, Dev<uint64_t>& keys, SparseIndex triples, int rows, int cols, const char* name) {
     Plan plan;
@@ -268,13 +269,14 @@ template <class S> void reduce(const Plan& plan, const S* source, S* out) {
 struct CsrView {
     int n = 0, m = 0;
     const SparseIndex* rowptr = nullptr;
-    const SparseIndex* columns = nullptr;
+    const int* columns = nullptr;
     const double* values = nullptr;
 };
 struct Csr {
     int n = 0, m = 0;
     SparseIndex nnz = 0;
-    Dev<SparseIndex> rowptr, columns;
+    Dev<SparseIndex> rowptr;
+    Dev<int> columns;
     Dev<double> values;
     CsrView view() const { return CsrView{n, m, rowptr.p, columns.p, values.p}; }
 };
@@ -282,16 +284,16 @@ struct Csr {
 // Shared AMS/AMG primitives (multiply, relax, residual, mask, dense action).
 #include "../ams_amg_kernels.cuh"
 
-__global__ void k_row_of_entry(int n, const SparseIndex* rowptr, SparseIndex* rowof) {
+__global__ void k_row_of_entry(int n, const SparseIndex* rowptr, int* rowof) {
     int i = blockIdx.x * blockDim.x + threadIdx.x;
     if (i >= n) return;
     for (auto k = rowptr[i]; k < rowptr[i + 1]; ++k) rowof[k] = i;
 }
-__global__ void k_count_columns(SparseIndex nnz, const SparseIndex* columns, int* counts) {
+__global__ void k_count_columns(SparseIndex nnz, const int* columns, int* counts) {
     const auto k = sparse_thread();
     if (k < nnz) atomicAdd(counts + columns[k], 1);
 }
-__global__ void k_permute_index(SparseIndex count, const SparseIndex* order, const SparseIndex* source, SparseIndex* out) {
+__global__ void k_permute_int(SparseIndex count, const SparseIndex* order, const int* source, int* out) {
     const auto k = sparse_thread();
     if (k < count) out[k] = source[order[k]];
 }
@@ -302,18 +304,20 @@ __global__ void k_permute_double(SparseIndex count, const SparseIndex* order, co
 
 // Stable sort by column keeps each transposed row ordered.
 struct TransposeMap {
-    Dev<SparseIndex> order, rowptr, columns;
+    Dev<SparseIndex> order, rowptr;
+    Dev<int> columns;
     SparseIndex nnz = 0;
 };
-inline TransposeMap transpose_map(Ledger& ledger, int n, int m, SparseIndex nnz, const SparseIndex* rowptr, const SparseIndex* columns, const char* name) {
+inline TransposeMap transpose_map(Ledger& ledger, int n, int m, SparseIndex nnz, const SparseIndex* rowptr, const int* columns, const char* name) {
     TransposeMap map;
     map.nnz = nnz;
-    Dev<SparseIndex> keys(nnz, name), sortedkeys(nnz, name), index(nnz, name), rowof(nnz, name);
+    Dev<int> keys(nnz, name), sortedkeys(nnz, name), rowof(nnz, name);
+    Dev<SparseIndex> index(nnz, name);
     Dev<int> counts(m, name);
     map.order.allocate(nnz, name);
     k_iota<<<blocks_of(nnz), TH>>>(nnz, index.p);
     k_row_of_entry<<<blocks_of(n), TH>>>(n, rowptr, rowof.p);
-    ck(cudaMemcpy(keys.p, columns, size_t(nnz) * sizeof(SparseIndex), cudaMemcpyDeviceToDevice), name);
+    ck(cudaMemcpy(keys.p, columns, size_t(nnz) * sizeof(int), cudaMemcpyDeviceToDevice), name);
     size_t bytes = 0;
     const int bits = bits_for(m);
     ck(cub::DeviceRadixSort::SortPairs(nullptr, bytes, keys.p, sortedkeys.p, index.p, map.order.p, nnz, 0, bits), name);
@@ -326,7 +330,7 @@ inline TransposeMap transpose_map(Ledger& ledger, int n, int m, SparseIndex nnz,
     const auto total = rowptr_from_counts(ledger, counts.p, m, map.rowptr, name);
     if (total != nnz) throw std::runtime_error(std::string(name) + ": transpose lost entries");
     map.columns.allocate(nnz, name);
-    k_permute_index<<<blocks_of(nnz), TH>>>(nnz, map.order.p, rowof.p, map.columns.p);
+    k_permute_int<<<blocks_of(nnz), TH>>>(nnz, map.order.p, rowof.p, map.columns.p);
     ck_kernels(name);
     return map;
 }
@@ -344,7 +348,7 @@ inline Csr transpose(Ledger& ledger, const CsrView& a, SparseIndex nnz, const ch
 
 // Expand-sort-compress product on the device. An exact zero of A contributes
 // nothing, so identity rows of a constrained operator stay decoupled.
-__global__ void k_product_counts(int n, const SparseIndex* arp, const SparseIndex* aci, const double* av, const SparseIndex* brp, SparseIndex* counts) {
+__global__ void k_product_counts(int n, const SparseIndex* arp, const int* aci, const double* av, const SparseIndex* brp, SparseIndex* counts) {
     int i = blockIdx.x * blockDim.x + threadIdx.x;
     if (i >= n) return;
     SparseIndex total = 0;
@@ -352,8 +356,8 @@ __global__ void k_product_counts(int n, const SparseIndex* arp, const SparseInde
         if (av[k] != 0.) total += brp[aci[k] + 1] - brp[aci[k]];
     counts[i] = total;
 }
-__global__ void k_product_expand(int n, int colbits, const SparseIndex* offsets, const SparseIndex* arp, const SparseIndex* aci, const double* av,
-                                 const SparseIndex* brp, const SparseIndex* bci, const double* bv, uint64_t* keys, double* values) {
+__global__ void k_product_expand(int n, int colbits, const SparseIndex* offsets, const SparseIndex* arp, const int* aci, const double* av,
+                                 const SparseIndex* brp, const int* bci, const double* bv, uint64_t* keys, double* values) {
     int i = blockIdx.x * blockDim.x + threadIdx.x;
     if (i >= n) return;
     auto position = offsets[i];
@@ -431,7 +435,7 @@ __global__ void k_l1_norms(int n, const SparseIndex* rowptr, const double* value
     l1[i] = sum > 0 ? sum : 1.;
 }
 // Identity rows on constrained DOFs, with the constrained columns removed.
-__global__ void k_constrain_values(int n, const SparseIndex* rowptr, const SparseIndex* columns, const int* free_dofs, const double* in, double* out) {
+__global__ void k_constrain_values(int n, const SparseIndex* rowptr, const int* columns, const int* free_dofs, const double* in, double* out) {
     int i = blockIdx.x * blockDim.x + threadIdx.x;
     if (i >= n) return;
     for (auto k = rowptr[i]; k < rowptr[i + 1]; ++k) {

@@ -19,7 +19,8 @@ struct FormView {
     const double* table = nullptr;   // affine: ncls * nl * nl * 6; else ncls * nq * nl * 3
 };
 struct GroupView {
-    int ne = 0, nl = 0, first_triple = 0, reserved = 0;
+    int ne = 0, nl = 0;
+    SparseIndex first_triple = 0;
     const int* dofs = nullptr;
     const int* cls = nullptr;
     const double* coef = nullptr;
@@ -195,18 +196,20 @@ __global__ void k_triple_keys(int ne, int nl, int colbits, const int* dofs, uint
             out[size_t(a) * nl + b] = (uint64_t(local[a]) << colbits) | uint64_t(local[b]);
 }
 
-__global__ void k_assemble_form(Groups groups, int nnz, const int* starts, const int* order, int stiff_column,
+__global__ void k_assemble_form(Groups groups, SparseIndex nnz, const SparseIndex* starts, const SparseIndex* order, int stiff_column,
                                 int mass_column, double* out) {
-    const int u = blockIdx.x * blockDim.x + threadIdx.x;
+    const auto u = sparse_thread();
     if (u >= nnz) return;
     double sum = 0;
-    for (int k = starts[u]; k < starts[u + 1]; ++k) {
-        const int slot = order[k];
+    for (auto k = starts[u]; k < starts[u + 1]; ++k) {
+        const auto slot = order[k];
         int index = 0;
         while (index + 1 < groups.count && slot >= groups.g[index + 1].first_triple) ++index;
         const GroupView& group = groups.g[index];
-        const int local = slot - group.first_triple, nl = group.nl, nl2 = nl * nl;
-        const int e = local / nl2, ab = local - e * nl2, a = ab / nl, b = ab - a * nl;
+        const auto local = slot - group.first_triple;
+        const int nl = group.nl;
+        const auto nl2 = SparseIndex(nl) * nl;
+        const int e = int(local / nl2), a = int((local % nl2) / nl), b = int(local % nl);
         const double cs = group.coef[size_t(e) * COLUMNS + stiff_column];
         const double cm = group.coef[size_t(e) * COLUMNS + mass_column];
         const int c = group.cls[e];
@@ -299,7 +302,7 @@ struct Assembled {
 };
 
 inline void assemble_values(Assembled& out, bool complex_values) {
-    const int nnz = out.plan.nnz;
+    const auto nnz = out.plan.nnz;
     k_assemble_form<<<blocks_of(nnz), TH>>>(out.groups, nnz, out.plan.starts.p, out.plan.order.p, STIFF_RE, MASS_RE, out.re.p);
     if (complex_values)
         k_assemble_form<<<blocks_of(nnz), TH>>>(out.groups, nnz, out.plan.starts.p, out.plan.order.p, STIFF_IM, MASS_IM, out.im.p);
@@ -314,7 +317,7 @@ inline void assemble(Ledger& ledger, Assembled& out, int ndof, bool complex_valu
     if (ndof <= 0) throw std::runtime_error("FEM device assembly: empty space");
     out.n = ndof;
     out.free_dofs = upload(ledger, "mesh.free_dofs", free_dofs, size_t(ndof));
-    long long total_triples = 0;
+    SparseIndex total_triples = 0;
     out.storage.resize(inputs.size());
     out.groups.count = int(inputs.size());
     for (size_t g = 0; g < inputs.size(); ++g) {
@@ -323,9 +326,10 @@ inline void assemble(Ledger& ledger, Assembled& out, int ndof, bool complex_valu
             throw std::runtime_error("FEM device assembly: incomplete element group");
         if (input.dim != 2 && input.dim != 3)
             throw std::runtime_error("FEM device assembly: unsupported element dimension " + std::to_string(input.dim));
-        const long long triples = (long long)(input.ne) * input.nl * input.nl;
-        if (total_triples + triples >= INT_MAX - TH)
-            throw std::runtime_error("FEM device assembly: triple count exceeds int32 capacity");
+        const auto local_pairs = SparseIndex(input.nl) * input.nl;
+        if (input.ne > (std::numeric_limits<SparseIndex>::max() - total_triples) / local_pairs)
+            throw std::runtime_error("FEM device assembly: triple count overflow");
+        const auto triples = input.ne * local_pairs;
         for (long long i = 0; i < (long long)(input.ne) * input.nl; ++i)
             if (input.dofs[i] < 0 || input.dofs[i] >= ndof)
                 throw std::runtime_error("FEM device assembly: DOF number outside the space " + std::to_string(input.dofs[i]));
@@ -346,7 +350,7 @@ inline void assemble(Ledger& ledger, Assembled& out, int ndof, bool complex_valu
         store.cls = upload(ledger, "mesh.classes", input.cls, size_t(input.ne));
         store.coef = upload(ledger, "coef.elements", input.coef, size_t(input.ne) * COLUMNS);
         GroupView& view = out.groups.g[g];
-        view.ne = input.ne; view.nl = input.nl; view.first_triple = int(total_triples);
+        view.ne = input.ne; view.nl = input.nl; view.first_triple = total_triples;
         view.dofs = store.dofs.p; view.cls = store.cls.p; view.coef = store.coef.p;
         Dev<double> nodes;
         if (input.nodes) nodes = upload(ledger, "mesh.nodes", input.nodes, size_t(input.ne) * input.ngeo * 3);
@@ -354,7 +358,7 @@ inline void assemble(Ledger& ledger, Assembled& out, int ndof, bool complex_valu
         build_form(ledger, input, nodes, input.mass, "mass", store.mass, view.mass);
         total_triples += triples;
     }
-    const int triples = int(total_triples);
+    const auto triples = total_triples;
     const int colbits = bits_for(ndof);
     Dev<uint64_t> keys(size_t(triples), "triple keys");
     for (size_t g = 0; g < inputs.size(); ++g) {
@@ -363,7 +367,7 @@ inline void assemble(Ledger& ledger, Assembled& out, int ndof, bool complex_valu
     }
     ck_kernels("triple keys");
     out.plan = make_plan(ledger, keys, triples, ndof, ndof, "assembly plan");
-    const int nnz = out.plan.nnz;
+    const auto nnz = out.plan.nnz;
     out.re.allocate(size_t(nnz), "operator re");
     if (complex_values) out.im.allocate(size_t(nnz), "operator im");
     out.aux.allocate(size_t(nnz), "operator aux");

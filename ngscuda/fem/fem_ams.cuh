@@ -9,36 +9,37 @@ namespace ngs_cuda::fem {
 
 // Edge row: first the low vertex with -1, then the high vertex with +1. Columns
 // stay sorted because the low vertex number comes first.
-__global__ void k_edge_pattern(int nedge, const int* edge_vertices, int* rp, int* ci) {
+__global__ void k_edge_pattern(int nedge, const int* edge_vertices, SparseIndex* rp, SparseIndex* ci) {
     const int e = blockIdx.x * blockDim.x + threadIdx.x;
     if (e > nedge) return;
-    rp[e] = 2 * e;
+    const auto offset = SparseIndex{2} * e;
+    rp[e] = offset;
     if (e < nedge) {
-        ci[2 * e] = edge_vertices[2 * e];
-        ci[2 * e + 1] = edge_vertices[2 * e + 1];
+        ci[offset] = edge_vertices[offset];
+        ci[offset + 1] = edge_vertices[offset + 1];
     }
 }
 __global__ void k_gradient_values(int nedge, double* values) {
     const int e = blockIdx.x * blockDim.x + threadIdx.x;
     if (e >= nedge) return;
-    values[2 * e] = -1.;
-    values[2 * e + 1] = 1.;
+    values[SparseIndex{2} * e] = -1.;
+    values[SparseIndex{2} * e + 1] = 1.;
 }
 __global__ void k_interpolation_values(int nedge, int direction, const int* edge_vertices, const double* coordinates, double* values) {
     const int e = blockIdx.x * blockDim.x + threadIdx.x;
     if (e >= nedge) return;
-    const double delta = coordinates[size_t(edge_vertices[2 * e + 1]) * 3 + direction] - coordinates[size_t(edge_vertices[2 * e]) * 3 + direction];
-    values[2 * e] = 0.5 * delta;
-    values[2 * e + 1] = 0.5 * delta;
+    const double delta = coordinates[size_t(edge_vertices[SparseIndex{2} * e + 1]) * 3 + direction] - coordinates[size_t(edge_vertices[SparseIndex{2} * e]) * 3 + direction];
+    values[SparseIndex{2} * e] = 0.5 * delta;
+    values[SparseIndex{2} * e + 1] = 0.5 * delta;
 }
 // A row with no nonzero value keeps unit diagonal when it has a diagonal entry.
-__global__ void k_fix_zero_rows(int n, const int* rp, const int* ci, double* av) {
+__global__ void k_fix_zero_rows(int n, const SparseIndex* rp, const SparseIndex* ci, double* av) {
     const int i = blockIdx.x * blockDim.x + threadIdx.x;
     if (i >= n) return;
     double sum = 0;
-    for (int k = rp[i]; k < rp[i + 1]; ++k) sum += fabs(av[k]);
+    for (auto k = rp[i]; k < rp[i + 1]; ++k) sum += fabs(av[k]);
     if (sum > 0) return;
-    for (int k = rp[i]; k < rp[i + 1]; ++k)
+    for (auto k = rp[i]; k < rp[i + 1]; ++k)
         if (ci[k] == i) av[k] = 1.;
 }
 
@@ -56,7 +57,7 @@ class Ams {
 public:
     // Takes the real operator, sets identity rows on the constrained DOFs and
     // builds the four auxiliary spaces from it.
-    std::vector<AmgReport> build(Ledger& ledger, const CsrView& source, int nnz, const int* free_dofs, const double* values,
+    std::vector<AmgReport> build(Ledger& ledger, const CsrView& source, SparseIndex nnz, const int* free_dofs, const double* values,
                                  int nedge, int nv, const int* edge_vertices, const double* coordinates, int min_coarse, double theta) {
         if (source.n != nedge)
             throw std::runtime_error("device AMS: the operator must have one row per mesh edge, rows " + std::to_string(source.n)
@@ -69,8 +70,8 @@ public:
         a_.rowptr.allocate(size_t(n_) + 1, name);
         a_.columns.allocate(size_t(nnz), name);
         a_.values.allocate(size_t(nnz), name);
-        ck(cudaMemcpy(a_.rowptr.p, source.rowptr, (size_t(n_) + 1) * sizeof(int), cudaMemcpyDeviceToDevice), name);
-        ck(cudaMemcpy(a_.columns.p, source.columns, size_t(nnz) * sizeof(int), cudaMemcpyDeviceToDevice), name);
+        ck(cudaMemcpy(a_.rowptr.p, source.rowptr, (size_t(n_) + 1) * sizeof(SparseIndex), cudaMemcpyDeviceToDevice), name);
+        ck(cudaMemcpy(a_.columns.p, source.columns, size_t(nnz) * sizeof(SparseIndex), cudaMemcpyDeviceToDevice), name);
         k_constrain_values<<<blocks_of(n_), TH>>>(n_, source.rowptr, source.columns, free_dofs, values, a_.values.p);
         l1_.allocate(size_t(n_), name);
         k_l1_norms<<<blocks_of(n_), TH>>>(n_, a_.rowptr.p, a_.values.p, l1_.p);
@@ -89,11 +90,11 @@ public:
             Csr& p = space.p;
             p.n = nedge;
             p.m = nv;
-            p.nnz = 2 * nedge;
+            p.nnz = SparseIndex{2} * nedge;
             p.rowptr.allocate(size_t(nedge) + 1, name);
             p.columns.allocate(size_t(p.nnz), name);
             p.values.allocate(size_t(p.nnz), name);
-            k_edge_pattern<<<blocks_of(nedge + 1), TH>>>(nedge, edge_vertices, p.rowptr.p, p.columns.p);
+            k_edge_pattern<<<blocks_of(SparseIndex(nedge) + 1), TH>>>(nedge, edge_vertices, p.rowptr.p, p.columns.p);
             if (s == 0) k_gradient_values<<<blocks_of(nedge), TH>>>(nedge, p.values.p);
             else k_interpolation_values<<<blocks_of(nedge), TH>>>(nedge, s - 1, edge_vertices, coordinates, p.values.p);
             ck_kernels(name);

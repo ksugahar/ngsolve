@@ -139,39 +139,40 @@ __global__ void k_scatter_add(int nw, const int* wb_to_dof, const double* x, dou
     const int k = blockIdx.x * blockDim.x + threadIdx.x;
     if (k < nw) out[wb_to_dof[k]] += x[k];
 }
-__global__ void k_split_cplx(int nnz, const cplx* in, double* re, double* im) {
-    const int k = blockIdx.x * blockDim.x + threadIdx.x;
+__global__ void k_split_cplx(SparseIndex nnz, const cplx* in, double* re, double* im) {
+    const auto k = sparse_thread();
     if (k < nnz) { re[k] = in[k].re; im[k] = in[k].im; }
 }
-__global__ void k_scale_rows(int n, const int* rp, const double* weights, double* values) {
+__global__ void k_scale_rows(int n, const SparseIndex* rp, const double* weights, double* values) {
     const int i = blockIdx.x * blockDim.x + threadIdx.x;
     if (i >= n) return;
     const double s = weights[i] > 0 ? 1. / weights[i] : 0.;
-    for (int k = rp[i]; k < rp[i + 1]; ++k) values[k] *= s;
+    for (auto k = rp[i]; k < rp[i + 1]; ++k) values[k] *= s;
 }
-__global__ void k_scale_both(int n, const int* rp, const int* ci, const double* weights, double* values) {
+__global__ void k_scale_both(int n, const SparseIndex* rp, const SparseIndex* ci, const double* weights, double* values) {
     const int i = blockIdx.x * blockDim.x + threadIdx.x;
     if (i >= n) return;
     const double s = weights[i] > 0 ? 1. / weights[i] : 0.;
-    for (int k = rp[i]; k < rp[i + 1]; ++k) {
+    for (auto k = rp[i]; k < rp[i + 1]; ++k) {
         const double t = weights[ci[k]] > 0 ? 1. / weights[ci[k]] : 0.;
         values[k] *= s * t;
     }
 }
 // The weight plan has one column: a row holds its summed weight or nothing.
-__global__ void k_expand_weights(int n, const int* rp, const double* compact, double* weights) {
+__global__ void k_expand_weights(int n, const SparseIndex* rp, const double* compact, double* weights) {
     const int i = blockIdx.x * blockDim.x + threadIdx.x;
     if (i < n && rp[i + 1] > rp[i]) weights[i] = compact[rp[i]];
 }
-__global__ void k_add_values(int nnz, const double* a, const double* b, double* out) {
-    const int k = blockIdx.x * blockDim.x + threadIdx.x;
+__global__ void k_add_values(SparseIndex nnz, const double* a, const double* b, double* out) {
+    const auto k = sparse_thread();
     if (k < nnz) out[k] = a[k] + b[k];
 }
 
 // One sparsity pattern with real and optional imaginary values.
 struct CMat {
-    int n = 0, m = 0, nnz = 0;
-    Dev<int> rowptr, columns;
+    int n = 0, m = 0;
+    SparseIndex nnz = 0;
+    Dev<SparseIndex> rowptr, columns;
     Dev<double> re, im;
 };
 inline void mult(const CMat& a, const double* xr, const double* xi, double* yr, double* yi) {
@@ -304,10 +305,6 @@ public:
     }
 
 private:
-    static long long checked_total(long long total, const char* name) {
-        if (total >= INT_MAX - TH) throw std::runtime_error(std::string("device BDDC: ") + name + " triple count exceeds int32 capacity");
-        return total;
-    }
     template <class S>
     void build_typed(Ledger& ledger, const Assembled& op, const std::vector<BddcGroupInput>& split, const std::vector<Dev<int>>& wb_local,
                      const std::vector<Dev<int>>& int_local) {
@@ -322,9 +319,6 @@ private:
             total_s += ne * nw * nw;
             total_w += ne * ni;
         }
-        checked_total(total_h, "harmonic");
-        checked_total(total_d, "interior");
-        checked_total(total_s, "Schur");
         const int bits_n = bits_for(n_), bits_w = bits_for(nw_);
         Plan plan_h, plan_d, plan_s, plan_w;
         const auto build_plan = [&](long long total, int rows, int cols, int colbits, int which, Plan& plan) {
@@ -345,7 +339,7 @@ private:
                     k_bddc_weight_keys<<<blocks_of(view.ne), TH>>>(view.ne, view.nl, split[g].ni, view.dofs, int_local[g].p, keys.p + off_w[g]);
             }
             ck_kernels(name);
-            plan = make_plan(ledger, keys, int(total), rows, cols, name);
+            plan = make_plan(ledger, keys, total, rows, cols, name);
         };
         build_plan(total_h, n_, nw_, bits_w, 0, plan_h);
         build_plan(total_d, n_, n_, bits_n, 1, plan_d);
@@ -428,8 +422,8 @@ private:
         a.rowptr.allocate(size_t(nw_) + 1, name);
         a.columns.allocate(size_t(s_.nnz), name);
         a.values.allocate(size_t(s_.nnz), name);
-        ck(cudaMemcpy(a.rowptr.p, s_.rowptr.p, (size_t(nw_) + 1) * sizeof(int), cudaMemcpyDeviceToDevice), name);
-        ck(cudaMemcpy(a.columns.p, s_.columns.p, size_t(s_.nnz) * sizeof(int), cudaMemcpyDeviceToDevice), name);
+        ck(cudaMemcpy(a.rowptr.p, s_.rowptr.p, (size_t(nw_) + 1) * sizeof(SparseIndex), cudaMemcpyDeviceToDevice), name);
+        ck(cudaMemcpy(a.columns.p, s_.columns.p, size_t(s_.nnz) * sizeof(SparseIndex), cudaMemcpyDeviceToDevice), name);
         k_constrain_values<<<blocks_of(nw_), TH>>>(nw_, s_.rowptr.p, s_.columns.p, free_wb_.p, surrogate.p, a.values.p);
         ck_kernels(name);
         AmgOptions options;

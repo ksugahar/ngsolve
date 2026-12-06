@@ -227,7 +227,7 @@ public:
         }
         return out;
     }
-    int nonzeros() const { return system_->nonzeros(); }
+    std::int64_t nonzeros() const { return system_->nonzeros(); }
     uint64_t peak_device_bytes() const { return system_->peak_device_bytes(); }
     py::dict timings() const {
         py::dict d;

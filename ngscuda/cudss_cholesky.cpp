@@ -171,7 +171,7 @@ namespace ngla
     return api->report;
   }
 
-  void SolveAssembledDeviceCsr (int n, int nnz, const int * rows, const int * cols,
+  void SolveAssembledDeviceCsr (std::int64_t n, std::int64_t nnz, const std::int64_t * rows, const std::int64_t * cols,
                                 const double * values, const double * rhs, double * solution,
                                 std::vector<std::pair<std::string, double>> & timings)
   {
@@ -202,9 +202,9 @@ namespace ngla
     Check (api.ConfigSet(state.config, CUDSS_CONFIG_REORDERING_ALG, &ordering, sizeof(ordering)),
            "select nested dissection for the device-assembled CSR");
     Check (api.DataCreate(state.handle, &state.data), "create assembled factor data");
-    Check (api.MatrixCreateCsr(&state.matrix, n, n, nnz, const_cast<int*>(rows), nullptr,
-                               const_cast<int*>(cols), const_cast<double*>(values),
-                               CUDSS_R_32I, CUDSS_R_32I, CUDSS_R_64F, CUDSS_MTYPE_SPD,
+    Check (api.MatrixCreateCsr(&state.matrix, n, n, nnz, const_cast<std::int64_t*>(rows), nullptr,
+                               const_cast<std::int64_t*>(cols), const_cast<double*>(values),
+                               CUDSS_R_64I, CUDSS_R_64I, CUDSS_R_64F, CUDSS_MTYPE_SPD,
                                CUDSS_MVIEW_LOWER, CUDSS_BASE_ZERO), "create assembled CSR descriptor");
     Check (api.MatrixCreateDn(&state.right, n, 1, n, const_cast<double*>(rhs),
                               CUDSS_R_64F, CUDSS_LAYOUT_COL_MAJOR), "create assembled RHS descriptor");

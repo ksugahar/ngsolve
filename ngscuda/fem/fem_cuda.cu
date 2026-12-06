@@ -59,8 +59,8 @@ public:
     }
     void complex_action(const double* xr, const double* xi, double* yr, double* yi) {
         const int n = op.n, blocks = blocks_of(n);
-        const int* rp = op.plan.rowptr.p;
-        const int* ci = op.plan.columns.p;
+        const auto* rp = op.plan.rowptr.p;
+        const auto* ci = op.plan.columns.p;
         multiply<<<blocks, TH>>>(n, rp, ci, op.re.p, xr, yr);
         multiply_add<<<blocks, TH>>>(n, rp, ci, op.im.p, xi, -1., yr);
         multiply<<<blocks, TH>>>(n, rp, ci, op.re.p, xi, yi);
@@ -310,8 +310,8 @@ SolveReport System::solve(const double* rhs_re, const double* rhs_im, const doub
     gi.zero();
     if (lift_im) ck(cudaMemcpy(gi.p, lift_im, size_t(n) * sizeof(double), cudaMemcpyHostToDevice), "lift.im");
     m.ledger.add("lift.im", "H2D", lift_im ? size_t(n) * sizeof(double) : 0);
-    const int* rp = m.op.plan.rowptr.p;
-    const int* ci = m.op.plan.columns.p;
+    const auto* rp = m.op.plan.rowptr.p;
+    const auto* ci = m.op.plan.columns.p;
     multiply<<<blocks, TH>>>(n, rp, ci, m.op.re.p, gr.p, yr.p);
     multiply_add<<<blocks, TH>>>(n, rp, ci, m.op.im.p, gi.p, -1., yr.p);
     multiply<<<blocks, TH>>>(n, rp, ci, m.op.re.p, gi.p, yi.p);

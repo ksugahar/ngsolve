@@ -8,6 +8,7 @@
 #define FILE_SPARSEMATRIX_CPP
 
 #include <bit>
+#include <numeric>
 #include "sparsematrix.hpp"
 #include "device_sparsematrix.hpp"
 #include "jacobi.hpp"
@@ -90,7 +91,7 @@ namespace ngla
     firsti[size] = nze;
     
     // colnr.SetSize (nze+1);
-    colnr = NumaDistributedArray<int> (nze);   // nze+1
+    colnr = NumaDistributedArray<ColIdx> (nze);   // nze+1
 
     /*
     for (size_t i = 0; i < nze; i++)
@@ -114,7 +115,7 @@ namespace ngla
     nze = as * max_elsperrow;
 
     // colnr.SetSize (as*max_elsperrow+1);
-    colnr = NumaDistributedArray<int> (as*max_elsperrow+1);
+    colnr = NumaDistributedArray<ColIdx> (as*max_elsperrow+1);
     firsti.SetSize (as+1);
     owner = true;
     
@@ -149,7 +150,7 @@ namespace ngla
       {
 	firsti.SetSize (size+1);
 	// colnr.SetSize (nze);
-        colnr = NumaDistributedArray<int> (nze);
+        colnr = NumaDistributedArray<ColIdx> (nze);
         
 	for (int i = 0; i < size+1; i++)
 	  firsti[i] = graph.firsti[i];
@@ -216,7 +217,7 @@ namespace ngla
                            // FlatArray<int> minvals,
                            FUNC f)
   {
-    STACK_ARRAY(int, minvals, sizes.Size());
+    STACK_ARRAY(T, minvals, sizes.Size());
     int nactive = 0;
     for (auto i : sizes.Range())
       if (sizes[i]) 
@@ -225,11 +226,11 @@ namespace ngla
           minvals[i] = *ptrs[i];
         }
       else
-        minvals[i] = numeric_limits<int>::max();
+        minvals[i] = numeric_limits<T>::max();
     
     while (nactive)
       {
-        int minval = minvals[0];
+        T minval = minvals[0];
         for (int i = 1; i < sizes.Size(); i++)
           minval = min2(minval, minvals[i]);
 
@@ -237,14 +238,14 @@ namespace ngla
         f(minval);
 
         for (int i : sizes.Range())
-          while (minvals[i] == minval) // if -> while ... duplicate cols in row
+          while (sizes[i] && minvals[i] == minval) // if -> while ... duplicate cols in row
             {
               ptrs[i]++;
               sizes[i]--;
               if (sizes[i] == 0)
                 {
                   nactive--;
-                  minvals[i] = numeric_limits<int>::max();
+                  minvals[i] = numeric_limits<T>::max();
                 }
               else
                 minvals[i] = *ptrs[i];
@@ -265,8 +266,8 @@ namespace ngla
       }
     // static Timer tall("merge arrays"); RegionTimer reg(tall);
     
-    struct valsrc { int val, src; };
-    struct trange { int idx, val;  };
+    struct valsrc { T val; int src; };
+    struct trange { int idx; T val; };
     
     int nactive = 0;
     int nrange = 0;
@@ -278,7 +279,7 @@ namespace ngla
     ArrayMem<trange,1024> ranges(sizes.Size()+1);
     
     constexpr int nhash = 1024; // power of 2
-    int hashes[nhash];
+    T hashes[nhash];
 
     for (int i = 0; i < nhash; i++)
       hashes[i] = -1;
@@ -312,8 +313,8 @@ namespace ngla
         // cout << "start quicksort in range [" << lower << ", " << nactive-1 << "]" << endl;
         while (true)
           {          
-            int firstval = minvals[lower].val;
-            int otherval = firstval;
+            T firstval = minvals[lower].val;
+            T otherval = firstval;
 
             for (int i = lower+1; i < nactive; i++)
               {
@@ -335,7 +336,7 @@ namespace ngla
                 break;
               }
 
-            int midval = (firstval+otherval)/2;
+            T midval = std::midpoint(std::min(firstval, otherval), std::max(firstval, otherval));
             // midval is not the largest value, so we find a new separation ...
             int l = lower, r = nactive-1;
             while (l <= r)
@@ -649,11 +650,11 @@ namespace ngla
                        {
                          // sorted touched words give sorted columns
                          std::sort (words.begin(), words.end());
-                         int * ptr = colnr.Data()+firsti[i];
+                         ColIdx * ptr = colnr.Data()+firsti[i];
                          for (int w : words)
                            {
                              for (uint64_t bits = mark[w]; bits; bits &= bits-1)
-                               *ptr++ = 64*w + std::countr_zero(bits);
+                               *ptr++ = ColIdx{64}*w + std::countr_zero(bits);
                              mark[w] = 0;
                            }
                        }
@@ -666,8 +667,8 @@ namespace ngla
             ParallelForRange 
               (Range(ndof),[&](IntRange myr)
                {
-                 Array<int> rowdofs;
-                 Array<int> rowdofs1;
+                 Array<ColIdx> rowdofs;
+                 Array<ColIdx> rowdofs1;
                  
                  // for (int i : sl)
                  for (int i : myr)
@@ -685,7 +686,7 @@ namespace ngla
                          int i1 = 0, i2 = 0, i3 = 0;
                          while (i1 < rowdofs1.Size() && i2 < row.Size() && row[i2] <= i)
                            {
-                             int newel;
+                             ColIdx newel;
                              if (rowdofs1[i1] == row[i2])
                                {
                                  newel = rowdofs1[i1++]; i2++;
@@ -764,7 +765,7 @@ namespace ngla
             firsti[size] = nze;
             timer_prefix.Stop();
             
-            colnr = NumaDistributedArray<int> (nze);  // nze+1
+            colnr = NumaDistributedArray<ColIdx> (nze);  // nze+1
 
 	    CalcBalancing ();
 
@@ -1031,7 +1032,7 @@ namespace ngla
 
 
   void MatrixGraph :: 
-  GetPositionsSorted (size_t row, size_t n, int * pos) const
+  GetPositionsSorted (size_t row, size_t n, size_t * pos) const
   {
     if (n == 1)
       {
@@ -1039,8 +1040,8 @@ namespace ngla
 	return;
       }
     
-    int i = 0;
-    int posi = pos[i];
+    size_t i = 0;
+    size_t posi = pos[i];
     size_t endk = firsti[row+1];
     for (size_t k = firsti[row]; k < endk; k++)
       {
@@ -1143,7 +1144,7 @@ namespace ngla
 
   Array<MemoryUsage> MatrixGraph :: GetMemoryUsage () const
   {
-    return { { "MatrixGraph", (nze+size)*sizeof(int), 1 } };
+    return { { "MatrixGraph", nze*sizeof(ColIdx) + (firsti.Size()+same_nze.Size())*sizeof(size_t), 1 } };
   }
 
 
@@ -1177,7 +1178,7 @@ namespace ngla
     cnt = 0;
     ParallelFor (mat.Height(), [&] (int i)
                  {
-                   for (int c : mat.GetRowIndices(i))
+                   for (auto c : mat.GetRowIndices(i))
                      AsAtomic (cnt[c]) ++;
                  });
     t1.Stop();
@@ -1225,7 +1226,7 @@ namespace ngla
     for (int i = 0; i < mat.Height(); i++)
       {
         cnt[i] += mat.GetRowIndices(i).Size();
-        for (int c : mat.GetRowIndices(i))
+        for (auto c : mat.GetRowIndices(i))
           if (c < i) cnt[c]++;
       }
     
@@ -1261,7 +1262,7 @@ namespace ngla
     Array<int> cnt(mat.Width());
     cnt = 0;
     for (int i = 0; i < mat.Height(); i++)
-      for (int c : mat.GetRowIndices(i))
+      for (auto c : mat.GetRowIndices(i))
         if (c <= i)
           cnt[i]++;
 
@@ -1340,7 +1341,7 @@ namespace ngla
             ptrs[1] = matb.GetRowIndices(i).Addr(0);
             sizes[0] = mata.GetRowIndices(i).Size();
             sizes[1] = matb.GetRowIndices(i).Size();
-            MergeArrays(ptrs, sizes, [&ptr] (int col)
+            MergeArrays(ptrs, sizes, [&ptr] (BaseSparseMatrix::ColIdx col)
                          {
                            *ptr = col;
                            ptr++;
@@ -1443,12 +1444,12 @@ namespace ngla
        {
          Array<int8_t> flags(matb.Width());
          flags = 0;
-         Array<int> list;
+         Array<BaseSparseMatrix::ColIdx> list;
 
-         for (int i : r)
+         for (auto i : r)
            {
-             for (int cola : mata.GetRowIndices(i))
-               for (int col : matb.GetRowIndices(cola))
+             for (auto cola : mata.GetRowIndices(i))
+               for (auto col : matb.GetRowIndices(cola))
                  {
                    if (!flags[col])
                      {
@@ -1497,7 +1498,7 @@ namespace ngla
                  sizes[j] = matb.GetRowIndices(mata_ci[j]).Size();
                }
              BaseSparseMatrix::ColIdx * ptr = prod->GetRowIndices(i).Addr(0);
-             MergeArrays(ptrs, sizes, [&ptr] (int col)
+             MergeArrays(ptrs, sizes, [&ptr] (BaseSparseMatrix::ColIdx col)
              {
                *ptr = col;
                ptr++;
@@ -1512,12 +1513,12 @@ namespace ngla
        {
          Array<int8_t> flags(matb.Width());
          flags = 0;
-         Array<int> list;
+         Array<BaseSparseMatrix::ColIdx> list;
 
-         for (int i : r)
+         for (auto i : r)
            {
-             for (int cola : mata.GetRowIndices(i))
-               for (int col : matb.GetRowIndices(cola))
+             for (auto cola : mata.GetRowIndices(i))
+               for (auto col : matb.GetRowIndices(cola))
                  {
                    if (!flags[col])
                      {
@@ -1581,7 +1582,7 @@ namespace ngla
              for (int j : Range(mata_ci))
                {
                  auto vala = mata.GetRowValues(i)[j];
-                 int rowb = mata.GetRowIndices(i)[j];
+                 auto rowb = mata.GetRowIndices(i)[j];
                  
                  auto matb_ci = matb.GetRowIndices(rowb);
                  auto matb_vals = matb.GetRowValues(rowb);
@@ -1633,7 +1634,7 @@ namespace ngla
              for (int j : Range(mata_ci))
                {
                  auto vala = mata.GetRowValues(i)[j];
-                 int rowb = mata.GetRowIndices(i)[j];
+                 auto rowb = mata.GetRowIndices(i)[j];
                  
                  auto matb_ci = matb.GetRowIndices(rowb);
                  auto matb_vals = matb.GetRowValues(rowb);
@@ -1649,7 +1650,7 @@ namespace ngla
     ParallelForRange
       (mata.Height(), [&] (IntRange r)
        {
-         Array<int> inverse(prod->Width());
+         Array<size_t> inverse(prod->Width());
          
          for (auto i : r)
            {
@@ -1663,7 +1664,7 @@ namespace ngla
              for (int j : Range(mata_ci))
                {
                  auto vala = mata.GetRowValues(i)[j];
-                 int rowb = mata.GetRowIndices(i)[j];
+                 auto rowb = mata.GetRowIndices(i)[j];
                  
                  auto matb_ci = matb.GetRowIndices(rowb);
                  auto matb_vals = matb.GetRowValues(rowb);
@@ -1701,7 +1702,7 @@ namespace ngla
              for (int j : Range(mata_ci))
                {
                  auto vala = mata.GetRowValues(i)[j];
-                 int rowb = mata.GetRowIndices(i)[j];
+                 auto rowb = mata.GetRowIndices(i)[j];
                  
                  auto matb_ci = matb.GetRowIndices(rowb);
                  auto matb_vals = matb.GetRowValues(rowb);
@@ -1980,8 +1981,8 @@ namespace ngla
 	    {
 	      int col = this->GetRowIndices(i)[j];
 
-	      for (int kk : prol.GetRowIndices(i))
-		for (int ll : prol.GetRowIndices(col))
+	      for (auto kk : prol.GetRowIndices(i))
+		for (auto ll : prol.GetRowIndices(col))
 		  {
                     /*
 		    if (kk >= ll) swap (kk,ll);
@@ -2061,7 +2062,7 @@ namespace ngla
     // #pragma omp parallel for	  
     for (int i = 0; i < n; i++)
       {
-        FlatArray<int> mat_ri = this->GetRowIndices(i);
+        auto mat_ri = this->GetRowIndices(i);
         FlatVector<double> mat_rval = this->GetRowValues(i);
 
         for (int j = 0; j < mat_ri.Size(); j++)
@@ -2069,8 +2070,8 @@ namespace ngla
             int col = mat_ri[j];
             double mat_val = mat_rval[j]; 
 
-            FlatArray<int> prol_rowind = prol.GetRowIndices(i);
-            FlatArray<int> prol_colind = prol.GetRowIndices(col);
+            auto prol_rowind = prol.GetRowIndices(i);
+            auto prol_colind = prol.GetRowIndices(col);
             FlatVector<double> prol_rowval = prol.GetRowValues(i);
             FlatVector<double> prol_colval = prol.GetRowValues(col);
 

@@ -162,7 +162,7 @@ namespace ngla
     // (*testout) << "diag a = ";
     // for ( int i=0; i<a->Height(); i++ ) (*testout) << i << ", " << a(i,i) << endl;
 
-    int n = a->Height();
+    int n = a->VHeight();
     height = n;
 
     hermitian = a->IsHermitian();
@@ -393,8 +393,8 @@ namespace ngla
     for (int i = 0; i < nused; i++)
       blocknrs[i] = in_blocknr[i];
 
-    long int cnt = 0;
-    long int cnt_master = 0;
+    size_t cnt = 0;
+    size_t cnt_master = 0;
 
     for (int i = 0; i < nused; i++)
       {
@@ -406,12 +406,12 @@ namespace ngla
     nze = cnt;
 
     if (n > 2000)
-      cout << IM(4) << " " << cnt*sizeof(TM)+cnt_master*sizeof(int) << " Bytes " << flush;
+      cout << IM(4) << " " << cnt*sizeof(TM)+cnt_master*sizeof(MatrixGraph::ColIdx) << " Bytes " << flush;
     //cout << IM(4) <<"(cnt="<<cnt<<", sizeof(TM)="<<sizeof(TM)<< ", cnt_master=" << cnt_master << ", sizeof(int)=" << sizeof(int) <<") " << flush;
 
 
     /* 
-     *testout << " Sparse Cholesky mem needed " << double(cnt*sizeof(TM)+cnt_master*sizeof(int))*1e-6 << " MBytes " << endl; 
+     *testout << " Sparse Cholesky mem needed " << double(cnt*sizeof(TM)+cnt_master*sizeof(MatrixGraph::ColIdx))*1e-6 << " MBytes " << endl;
      */  
 
     firstinrow.SetSize(nused+1);
@@ -681,7 +681,7 @@ namespace ngla
     // to avoid aliasing:
     size_t * hfirstinrow = firstinrow.Addr(0);
     size_t * hfirstinrow_ri = firstinrow_ri.Addr(0);
-    int * hrowindex2 = rowindex2.Addr(0);
+    auto * hrowindex2 = rowindex2.Addr(0);
     TM * hlfact = lfact.Addr(0);
     
     // enum { BS = 4 };
@@ -722,7 +722,7 @@ namespace ngla
 
             for (int i2 = 0; i2 < jj; i2++)
               {
-                int firsti = hfirstinrow[i1+i2] + jj-i2;
+                size_t firsti = hfirstinrow[i1+i2] + jj-i2;
                 TM * hli = hlfact+firsti;
                 
                 TM q1 = - diag[i1+i2] * hli[-1];
@@ -758,7 +758,7 @@ namespace ngla
             
             for (int l = 0; l < BS; l++)
               {
-                int firstj = hfirstinrow[i1+jj+l]-l;
+                size_t firstj = hfirstinrow[i1+jj+l]-l;
                 for (int k = l; k < nk; k++)
                   hlfact[firstj+k] += sum[k*BS+l];
               }
@@ -767,10 +767,10 @@ namespace ngla
             for (int hj2 = 0; hj2 < 4; hj2++)
               {
                 int j2 = jj+hj2;
-                int firstj = hfirstinrow[i1+j2];
+                size_t firstj = hfirstinrow[i1+j2];
                 for (int i2 = jj; i2 < j2; i2++)
                   {
-                    int firsti = hfirstinrow[i1+i2] + j2-i2;
+                    size_t firsti = hfirstinrow[i1+i2] + j2-i2;
 		    
                     TM q = - diag[i1+i2] * hlfact[firsti-1];
                     TM qtrans = Trans (q);  
@@ -798,12 +798,12 @@ namespace ngla
 		  cout << IM(4) << "." << flush;
 	      }
 
-	    int firstj = hfirstinrow[i1+jj];
+	    size_t firstj = hfirstinrow[i1+jj];
 	    int nk = hfirstinrow[i1+jj+1]-firstj;
 
 	    for (int i2 = 0; i2 < jj; i2++)
 	      {
-		int firsti = hfirstinrow[i1+i2] + jj-i2;
+		size_t firsti = hfirstinrow[i1+i2] + jj-i2;
 		  
 		TM q = - diag[i1+i2] * hlfact[firsti-1];
 		TM qtrans = Trans (q);  
@@ -828,9 +828,9 @@ namespace ngla
 
 	// merge rows
 
-	int firsti_ri = hfirstinrow_ri[i1] + last_same-i1-1;
-	int firsti = hfirstinrow[i1] + last_same-i1-1;
-	int lasti = hfirstinrow[i1+1]-1;
+	size_t firsti_ri = hfirstinrow_ri[i1] + last_same-i1-1;
+	size_t firsti = hfirstinrow[i1] + last_same-i1-1;
+	size_t lasti = hfirstinrow[i1+1]-1;
 	mi = lasti-firsti+1;
 
 	// loop unrolling for cache
@@ -849,7 +849,7 @@ namespace ngla
               
               for (int i2 = i1; i2 < last_same; i2++)
                 {
-                  int first = hfirstinrow[i2] + last_same-i2-1;
+                  size_t first = hfirstinrow[i2] + last_same-i2-1;
                   TM qtrans  = Trans (diag[i2] * hlfact[first+j]);
                   TM qtrans2 = Trans (diag[i2] * hlfact[first+j+1]);
                   TM qtrans3 = Trans (diag[i2] * hlfact[first+j+2]);
@@ -880,12 +880,12 @@ namespace ngla
               // merge together
               for (int l = 0; l < BS; l++)
                 {
-                  int firstj = hfirstinrow[hrowindex2[firsti_ri+j+l]];
-                  int firstj_ri = hfirstinrow_ri[hrowindex2[firsti_ri+j+l]];
+                  size_t firstj = hfirstinrow[hrowindex2[firsti_ri+j+l]];
+                  size_t firstj_ri = hfirstinrow_ri[hrowindex2[firsti_ri+j+l]];
 
                   for (int k = j+1+l; k < mi; k++)
                     {
-                      int kk = hrowindex2[firsti_ri+k];
+                      auto kk = hrowindex2[firsti_ri+k];
 
                       while (hrowindex2[firstj_ri] != kk)
                         {
@@ -909,7 +909,7 @@ namespace ngla
 
 	    for (int i2 = i1; i2 < last_same; i2++)
 	      {
-		int first = hfirstinrow[i2] + last_same-i2-1;
+		size_t first = hfirstinrow[i2] + last_same-i2-1;
 
 		TM qtrans = Trans (diag[i2] * hlfact[first+j]);
 		for (int k = j+1; k < mi; k++)
@@ -919,12 +919,12 @@ namespace ngla
 	    // flops2 += (mi - j)*(last_same-i1);
 
 	    // merge together
-	    int firstj = hfirstinrow[hrowindex2[firsti_ri+j]];
-	    int firstj_ri = hfirstinrow_ri[hrowindex2[firsti_ri+j]];
+	    size_t firstj = hfirstinrow[hrowindex2[firsti_ri+j]];
+	    size_t firstj_ri = hfirstinrow_ri[hrowindex2[firsti_ri+j]];
 
 	    for (int k = j+1; k < mi; k++)
 	      {
-		int kk = hrowindex2[firsti_ri+k];
+		auto kk = hrowindex2[firsti_ri+k];
 		while (hrowindex2[firstj_ri] != kk)
 		  {
 		    firstj++;
@@ -939,11 +939,11 @@ namespace ngla
 
 	for (int i2 = i1; i2 < last_same; i2++)
 	  {
-	    int first = hfirstinrow[i2] + last_same-i2-1;
-	    int last = hfirstinrow[i2+1];
-	    int j_ri = hfirstinrow_ri[i2] + last_same-i2-1;
+	    size_t first = hfirstinrow[i2] + last_same-i2-1;
+	    size_t last = hfirstinrow[i2+1];
+	    size_t j_ri = hfirstinrow_ri[i2] + last_same-i2-1;
 
-	    for (int j = first; j < last; j++, j_ri++)
+	    for (size_t j = first; j < last; j++, j_ri++)
 	      {
 		TM q = diag[i2] * lfact[j];
 		diag[rowindex2[j_ri]] -= Trans (lfact[j]) * q;
@@ -955,11 +955,12 @@ namespace ngla
         timerc.Stop();
       }
 
-    for (int i = 0, j = 0; i < n; i++)
+    size_t j = 0;
+    for (int i = 0; i < n; i++)
       {
 	TM ai = diag[i];
 
-	int last = hfirstinrow[i+1];
+	size_t last = hfirstinrow[i+1];
 	for ( ; j < last; j++)
 	  {
 	    TM hm = ai * lfact[j];
@@ -1040,7 +1041,7 @@ namespace ngla
     // to avoid aliasing:
     size_t * hfirstinrow = firstinrow.Addr(0);
     size_t * hfirstinrow_ri = firstinrow_ri.Addr(0);
-    int * hrowindex2 = rowindex2.Addr(0);
+    auto * hrowindex2 = rowindex2.Addr(0);
     TM * hlfact = lfact.Addr(0);
    
     // #define CHOLESKY_ORIGINAL
@@ -1652,7 +1653,7 @@ namespace ngla
 
     for (auto i : range)
       {
-        int first = firstinrow[i] + range.end()-i-1;
+        size_t first = firstinrow[i] + range.end()-i-1;
 
         FlatVector<> ext_lfact (extdofs.Size(), &lfact[first]);
         temp += hy(i) * ext_lfact;
@@ -1686,7 +1687,7 @@ namespace ngla
       {
 	int minj = hfirstinrow[i];
 	int maxj = hfirstinrow[i+1];
-	int j_ri = hfirstinrow_ri[i];
+	size_t j_ri = hfirstinrow_ri[i];
 
 	double sum = 0;
 

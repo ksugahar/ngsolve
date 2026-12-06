@@ -233,7 +233,8 @@ namespace ngla
 
     dev_firsti.Fill (height+1, [&] (int * dst, size_t off, size_t n)
       { ParallelFor (n, [&] (size_t i) { dst[i] = int(hfirsti[off+i]); }); });
-    dev_colnr.H2D (hcolnr.Data(), nze);
+    dev_colnr.Fill (nze, [&] (int * dst, size_t off, size_t n)
+      { ParallelFor (n, [&] (size_t i) { dst[i] = int(hcolnr[off+i]); }); });
     dev_values.Fill (nze, [&] (T * dst, size_t off, size_t n)
       { ParallelFor (n, [&] (size_t j) { dst[j] = T(hvalues(off+j)); }); });
     tup.Stop();

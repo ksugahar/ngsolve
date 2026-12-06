@@ -96,7 +96,7 @@ public:
     // probe vector. Shape is rows then columns of the operator; both need ``setup_ams`` first.
     std::pair<int, int> ams_transfer_shape() const;
     void probe_ams_transfer(int space, bool transpose, const double* x, double* y);
-    int nonzeros() const;
+    std::int64_t nonzeros() const;
 
     SolveReport solve(const double* rhs_re, const double* rhs_im, const double* lift_re, const double* lift_im,
                       double tolerance, int max_iterations, double relative_limit, double* x_re, double* x_im);

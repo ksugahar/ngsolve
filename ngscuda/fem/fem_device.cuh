@@ -188,7 +188,7 @@ __global__ void k_extract_runs(SparseIndex n, const uint64_t* keys, const Sparse
 inline SparseIndex collect_runs(Ledger& ledger, const uint64_t* sorted, SparseIndex n,
                                 Dev<uint64_t>& unique, Dev<SparseIndex>& starts, const char* name) {
     size_t bytes = 0;
-    if (n <= INT_MAX) {
+    if (n <= INT_MAX - TH) {
         unique.allocate(n, name);
         Dev<int> runs(n, name), count(1, name);
         ck(cub::DeviceRunLengthEncode::Encode(nullptr, bytes, sorted, unique.p, runs.p, count.p, int(n)), name);

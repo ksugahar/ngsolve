@@ -195,7 +195,7 @@ namespace ngcomp
 	int row = global_nums[i];
 	if (row == -1) continue;
 
-	auto cols = mat.GetRowIndices(i);
+	FlatArray<int> cols = mat.GetRowIndices(i);
 	FlatVector<double> values = mat.GetRowValues(i);
       
 	Array<int> cols_global;

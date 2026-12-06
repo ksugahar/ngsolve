@@ -26,11 +26,11 @@ namespace ngla
 #ifdef __GNUC__
     size_t fi = firsti[rownr], fin = firsti[rownr+1];
     // int * pi = &colnr[fi], * pin = &colnr[fin];
-    const ColIdx *pi = colnr.Data()+fi, *pin = colnr.Data()+fin;
+    int *pi = colnr.Data()+fi, *pin = colnr.Data()+fin;
     while (pi < pin)
       {
-        _mm_prefetch (reinterpret_cast<const char*>(pi), _MM_HINT_T2);
-        pi += 64/sizeof(ColIdx);
+        _mm_prefetch (reinterpret_cast<void*>(pi), _MM_HINT_T2);
+        pi += 64/sizeof(int);
       }
 
     TM * vi = &data[fi], * vin = (&data[fin-1])+1;
@@ -49,23 +49,6 @@ namespace ngla
   shared_ptr<SparseMatrix<TM>> SparseMatrix<TM> ::
   CreateFromCOO (FlatArray<int> indi, FlatArray<int> indj,
                  FlatArray<TM> val, size_t h, size_t w)
-  {
-    return CreateFromCOOImpl(indi, indj, val, h, w);
-  }
-
-  template <class TM>
-  shared_ptr<SparseMatrix<TM>> SparseMatrix<TM> ::
-  CreateFromCOO (FlatArray<ColIdx> indi, FlatArray<ColIdx> indj,
-                 FlatArray<TM> val, size_t h, size_t w)
-  {
-    return CreateFromCOOImpl(indi, indj, val, h, w);
-  }
-
-  template <class TM>
-  template <class TI>
-  shared_ptr<SparseMatrix<TM>> SparseMatrix<TM> ::
-  CreateFromCOOImpl (FlatArray<TI> indi, FlatArray<TI> indj,
-                     FlatArray<TM> val, size_t h, size_t w)
   {
     static Timer t("SparseMatrix::CreateFromCOO"); RegionTimer r(t);
     static Timer t1("SparseMatrix::CreateFromCOO 1");
@@ -104,19 +87,19 @@ namespace ngla
     for (auto i : indi)
       cnt[i]++;
     
-    Table<TI> tab(cnt);
+    Table<int> tab(cnt);
     cnt = 0;
     
     for (auto [i,j] : Zip(indi, indj))
       tab[i][cnt[i]++] = j;
 
     cnt = 0;
-    // for (size_t i = 0; i < tab.Size(); i++)
+    // for (int i = 0; i < tab.Size(); i++)
     ParallelFor (tab.Size(), [&] (size_t i)
       {
         QuickSort (tab[i]);
 
-        TI prev = -1;
+        int prev = -1;
         for (auto j : tab[i])
           {
             if (j != prev) cnt[i]++;
@@ -130,9 +113,9 @@ namespace ngla
     // matrix->CreatePosition(indi[k], indj[k]);
 
     cnt = 0;
-    for (size_t i = 0; i < tab.Size(); i++)
+    for (int i = 0; i < tab.Size(); i++)
       {
-        TI prev = -1;
+        int prev = -1;
         for (auto j : tab[i])
           {
             auto cols = matrix->GetRowIndices(i);
@@ -633,7 +616,7 @@ namespace ngla
 	for (int i = 0; i < n; i++)
 	  for (int j = 0; j < this->GetRowIndices(i).Size(); j++)
 	    {
-	      auto col = this->GetRowIndices(i)[j];
+	      int col = this->GetRowIndices(i)[j];
 	      FlatArray<ColIdx> prol_rowind = prol.GetRowIndices(i);
 	      FlatArray<ColIdx> prol_colind = prol.GetRowIndices(col);
 
@@ -641,7 +624,7 @@ namespace ngla
 		for (int l = 0; l < prol_colind.Size(); l++)
 		  {
 		    int kk = prol_rowind[k];
-		    auto ll = prol_colind[l];
+		    int ll = prol_colind[l];
 		    
 		    // if (kk >= ll) swap (kk,ll);
 		    e2v.Append (IVec<2> (kk,ll));
@@ -712,7 +695,7 @@ namespace ngla
 
         for (int j = 0; j < mat_ri.Size(); j++)
           {
-            auto col = mat_ri[j];
+            int col = mat_ri[j];
             TM mat_val = mat_rval[j]; 
 
             FlatArray prol_ri_i = prol.GetRowIndices(i);
@@ -724,7 +707,7 @@ namespace ngla
               for (int l = 0; l < prol_ri_col.Size(); l++)
                 {
                   int kk = prol_ri_i[k];
-                  auto ll = prol_ri_col[l];
+                  int ll = prol_ri_col[l];
                   
                   if ( /*kk>=ll &&*/ kk < cmat->Height() )
                     {
@@ -779,7 +762,7 @@ namespace ngla
     cnt = 0;
     ParallelFor (this->Height(), [&] (int i)
     {
-      for (auto c : this->GetRowIndices(i))
+      for (int c : this->GetRowIndices(i))
         AsAtomic (cnt[c]) ++;
     });
     
@@ -791,7 +774,7 @@ namespace ngla
     {
       for (int ci : Range(this->GetRowIndices(i)))
         {
-          auto c = this->GetRowIndices(i)[ci];
+          int c = this->GetRowIndices(i)[ci];
           int pos = AsAtomic(cnt[c])++;
           trans -> GetRowIndices(c)[pos] = i;
           trans -> GetRowValues(c)[pos] = Trans(this->GetRowValues(i)[ci]);

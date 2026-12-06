@@ -147,7 +147,7 @@ void ExportSparseMatrix(py::module m)
     .def("COO", [] (SparseMatrix<T> * sp) -> py::object
          {
            size_t nze = sp->NZE();
-           Array<MatrixGraph::ColIdx> ri(nze), ci(nze);
+           Array<int> ri(nze), ci(nze);
            Vector<T> vals(nze);
            for (size_t i = 0, ii = 0; i < sp->Height(); i++)
              {
@@ -214,32 +214,6 @@ void ExportSparseMatrix(py::module m)
                   return SparseMatrix<T>::CreateFromCOO (cindi,cindj,cvalues, h,w);
                 }, py::arg("indi"), py::arg("indj"), py::arg("values"), py::arg("h"), py::arg("w"))
 
-    .def_static("CreateFromCOO",
-                [] (py::array_t<MatrixGraph::ColIdx, py::array::c_style> rows,
-                    py::array_t<MatrixGraph::ColIdx, py::array::c_style> cols,
-                    const Array<T> & values, size_t h, size_t w)
-                {
-                  if (rows.ndim() != 1 || cols.ndim() != 1)
-                    throw py::value_error("SparseMatrix COO indices must be one-dimensional");
-                  PyCheckDim(h, "h");
-                  CheckAllocationSize(h+1, 2*sizeof(size_t), "SparseMatrix");
-                  const size_t n = rows.size();
-                  PyCheckSize(cols.size(), n, "indj length");
-                  PyCheckSize(values.Size(), n, "values length");
-                  const auto *ri = rows.data();
-                  const auto *ci = cols.data();
-                  for (size_t k = 0; k < n; k++)
-                    {
-                      PyCheckIndex(ri[k], h, "row index");
-                      PyCheckIndex(ci[k], w, "column index");
-                    }
-                  Array<MatrixGraph::ColIdx> i(n), j(n);
-                  std::copy_n(ri, n, i.Data());
-                  std::copy_n(ci, n, j.Data());
-                  return SparseMatrix<T>::CreateFromCOO(i, j, values, h, w);
-                }, py::arg("indi").noconvert(), py::arg("indj").noconvert(), py::arg("values"),
-                   py::arg("h"), py::arg("w"))
-
     .def_static("CreateFromElmat",
                 [] (py::list coldnums, py::list rowdnums, py::list elmats, size_t h, size_t w)
                 {
@@ -292,7 +266,6 @@ void ExportSparseMatrix(py::module m)
 }
 
 void NGS_DLL_HEADER ExportNgla(py::module &m) {
-  ngcore::ExportArray<MatrixGraph::ColIdx>(m);
 
 #ifdef USE_ACCELERATE_SPARSE
   RegisterAccelerateSparseInverse();

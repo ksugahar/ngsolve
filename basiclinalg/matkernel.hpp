@@ -1069,7 +1069,7 @@ struct KMatVec
 
 
 // y(0:WA) += s * sum_i A(i,:) * x[ind[i]],  U independent accumulators
-template <size_t WA, class TI>
+template <size_t WA>
 struct KAddMatTransVecI
 {
   static constexpr int SW = SIMD<double>::Size();
@@ -1098,7 +1098,7 @@ struct KAddMatTransVecI
 
   // remaining r < U rows go to accumulators r, r-1, ..., 1
   template <int J>
-  static NGK_INLINE void Rest (size_t r, TY & sy, TYR & syr, double *& pa, size_t da, double * x, TI * ind, size_t & i, SIMD<mask64> & mask)
+  static NGK_INLINE void Rest (size_t r, TY & sy, TYR & syr, double *& pa, size_t da, double * x, int * ind, size_t & i, SIMD<mask64> & mask)
   {
     if constexpr (J >= 1)
       {
@@ -1111,7 +1111,7 @@ struct KAddMatTransVecI
       }
   }
 
-  static NGK_INLINE void Run (double s, size_t ha, double * pa, size_t da, double * x, double * y, TI * ind)
+  static NGK_INLINE void Run (double s, size_t ha, double * pa, size_t da, double * x, double * y, int * ind)
   {
     TY sy;
     KZero<NF,U> (sy);
@@ -1121,7 +1121,7 @@ struct KAddMatTransVecI
 
     size_t i;
     for (i = 0; i+U <= ha; i += U)
-      KFor<0,U> ([] (auto j, TY & sy, TYR & syr, double *& pa, size_t & da, double *& x, TI *& ind, size_t & i, SIMD<mask64> & mask) NGK_LAMBDA_INLINE
+      KFor<0,U> ([] (auto j, TY & sy, TYR & syr, double *& pa, size_t & da, double *& x, int *& ind, size_t & i, SIMD<mask64> & mask) NGK_LAMBDA_INLINE
         {
           Row<j> (sy, syr, pa, x[ind[i+j]], mask);
           pa += da;
@@ -1167,10 +1167,10 @@ NGK_INLINE void KernelAddMatVec (double s, size_t ha, double * pa, size_t da, do
   KMatVec<WA,KSCALE>::Run (s, ha, pa, da, x, y);
 }
 
-template <size_t WA, class TI>
-NGK_INLINE void KernelAddMatTransVecI (double s, size_t ha, double * pa, size_t da, double * x, double * y, TI * ind)
+template <size_t WA>
+NGK_INLINE void KernelAddMatTransVecI (double s, size_t ha, double * pa, size_t da, double * x, double * y, int * ind)
 {
-  KAddMatTransVecI<WA,TI>::Run (s, ha, pa, da, x, y, ind);
+  KAddMatTransVecI<WA>::Run (s, ha, pa, da, x, y, ind);
 }
 
 

@@ -1,6 +1,8 @@
 #ifndef FILE_NGBLAS
 #define FILE_NGBLAS
 
+#include <cstdint>
+
 // optimized matrix kernels
 
 #if defined(__clang__ ) && defined(NETGEN_ARCH_AMD64)
@@ -153,6 +155,9 @@ namespace ngbla
 
 
   
+
+  extern NGS_DLL_HEADER void MultAddMatTransVecIndirect
+  (double s, BareSliceMatrix<> a, FlatVector<> x, FlatVector<> y, FlatArray<std::int64_t> ind);
 
   extern NGS_DLL_HEADER void MultAddMatTransVecIndirect_intern
   (double s, BareSliceMatrix<> a, FlatVector<> x, FlatVector<> y, FlatArray<int> ind) NETGEN_NOEXCEPT;

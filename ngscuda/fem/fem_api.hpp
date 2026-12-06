@@ -49,7 +49,7 @@ struct SolveReport {
 
 struct AmgReport {
     std::vector<int> rows;
-    std::vector<int> nonzeros;
+    std::vector<std::int64_t> nonzeros;
     int pinned = 0;
     std::string coarse;
 };

@@ -681,7 +681,7 @@ namespace ngla
     // to avoid aliasing:
     size_t * hfirstinrow = firstinrow.Addr(0);
     size_t * hfirstinrow_ri = firstinrow_ri.Addr(0);
-    auto * hrowindex2 = rowindex2.Addr(0);
+    const auto * hrowindex2 = rowindex2.Data();
     TM * hlfact = lfact.Addr(0);
     
     // enum { BS = 4 };
@@ -1041,7 +1041,7 @@ namespace ngla
     // to avoid aliasing:
     size_t * hfirstinrow = firstinrow.Addr(0);
     size_t * hfirstinrow_ri = firstinrow_ri.Addr(0);
-    auto * hrowindex2 = rowindex2.Addr(0);
+    const auto * hrowindex2 = rowindex2.Data();
     TM * hlfact = lfact.Addr(0);
    
     // #define CHOLESKY_ORIGINAL

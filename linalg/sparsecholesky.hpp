@@ -113,7 +113,7 @@ namespace ngla
 
     // row-indices of non-zero entries
     // all row-indices within one block are identic, and stored just once
-    Array<MatrixGraph::ColIdx> rowindex2;
+    Array<int> rowindex2;
     // index-array to rowindex
     Array<size_t> firstinrow_ri;
     
@@ -234,7 +234,7 @@ namespace ngla
     IntRange BlockDofs (int bnr) const { return Range(blocks[bnr], blocks[bnr+1]); }
 
     // the external dofs of block bnr
-    FlatArray<MatrixGraph::ColIdx> BlockExtDofs (int bnr) const
+    FlatArray<int> BlockExtDofs (int bnr) const
     {
       auto range = BlockDofs (bnr);
       auto base = firstinrow_ri[range.First()] + range.Size()-1;
@@ -251,7 +251,7 @@ namespace ngla
     FlatArray<int> GetOrder() const { return order; }
     FlatArray<int> GetInvOrder() const { return inv_order; }
 
-    FlatArray<MatrixGraph::ColIdx> GetRowIndex2() const { return rowindex2; }
+    FlatArray<int> GetRowIndex2() const { return rowindex2; }
     FlatArray<size_t> GetFirstInRowRI() const { return firstinrow_ri; }
     FlatArray<size_t> GetFirstInRow() const { return firstinrow; }
 

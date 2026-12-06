@@ -91,7 +91,7 @@ struct MapInnerDofs {
       return cached;
     }
 
-    Array<MatrixGraph::ColIdx> rowi, coli;
+    Array<int> rowi, coli;
     Array<T> vals;
     // auto &dofs = *inner;
 
@@ -155,7 +155,7 @@ struct MapInnerDofs {
       return inner || !cluster || (*cluster)[i] == (*cluster)[j];
     };
 
-    Array<MatrixGraph::ColIdx> rowi, coli;
+    Array<int> rowi, coli;
     Array<T> vals;
     auto append_block = [&](int bi, int bj, size_t pos, bool transposed) {
       for (int k = 0; k < N; k++)

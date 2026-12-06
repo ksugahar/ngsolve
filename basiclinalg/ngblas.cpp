@@ -1,6 +1,5 @@
 #define COMPILE_NGBLAS
 
-#include <array>
 #include <bla.hpp>
 
 
@@ -691,24 +690,11 @@ namespace ngbla
   // ************************** Mult Add transpose Mat * vec, indirect ***************
 
 
-  template <int SX, class TI = int>
+  template <int SX>
   void MultAddMatTransVecShortI (double s, BareSliceMatrix<> a, FlatVector<> x, FlatVector<> y,
-                                 FlatArray<TI> ind) NETGEN_NOEXCEPT
+                                 FlatArray<int> ind) NETGEN_NOEXCEPT
   {
     KernelAddMatTransVecI<SX> (s, ind.Size(), a.Data(), a.Dist(), x.Data(), y.Data(), ind.Data());
-  }
-
-  NGS_DLL_HEADER void MultAddMatTransVecIndirect (double s, BareSliceMatrix<> a, FlatVector<> x, FlatVector<> y,
-                                                  FlatArray<std::int64_t> ind)
-  {
-    constexpr size_t block = 24;
-    static constexpr auto dispatch = []<size_t... sizes>(std::index_sequence<sizes...>) {
-      return std::array{ &MultAddMatTransVecShortI<sizes, std::int64_t>... };
-    }(std::make_index_sequence<block + 1>{});
-    size_t i = 0;
-    for (; i + block <= y.Size(); i += block)
-      dispatch[block](s, a.Cols(i, i + block), x, y.Range(i, i + block), ind);
-    dispatch[y.Size() - i](s, a.Cols(i, y.Size()), x, y.Range(i, y.Size()), ind);
   }
 
   NGS_DLL_HEADER void MultAddMatTransVecIndirect_intern (double s, BareSliceMatrix<> a, FlatVector<> x, FlatVector<> y,

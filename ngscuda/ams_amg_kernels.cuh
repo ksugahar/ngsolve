@@ -3,8 +3,8 @@
 // Include inside the adapter's kernel namespace after CUDA headers.
 // Keep row reduction, smoothing, coarse factor and warp dependency order intact.
 template <class Index>
-__global__ void verify_csr(int n,int m,int64_t nz,const Index* rp,const Index* ci,const double* a,int* err) {
-    const auto i=sparse_thread();
+__global__ void verify_csr(int n,int m,int64_t nz,const Index* rp,const int* ci,const double* a,int* err) {
+    const auto i=int64_t(blockIdx.x)*blockDim.x+threadIdx.x;
     if(i<n && (rp[i]<0||rp[i+1]<rp[i]||rp[i+1]>nz)) atomicExch(err,1);
     if(i<nz && (ci[i]<0||ci[i]>=m||!isfinite(a[i]))) atomicExch(err,1);
     if(i==0 && (rp[0]!=0||rp[n]!=nz)) atomicExch(err,1);
@@ -18,13 +18,13 @@ __global__ void verify_mask(int n,const int* free,const double* b,int* err) {
     if(i<n&&((free[i]!=0&&free[i]!=1)||(!free[i]&&b[i]!=0))) atomicExch(err,1);
 }
 template <class Index>
-__global__ void multiply(int n,const Index* rp,const Index* ci,const double* av,const double* x,double* y) {
+__global__ void multiply(int n,const Index* rp,const int* ci,const double* av,const double* x,double* y) {
     int i=blockIdx.x*blockDim.x+threadIdx.x; if(i>=n)return;
     double v=0;for(auto j=rp[i];j<rp[i+1];++j)v+=av[j]*x[ci[j]];y[i]=v;
 }
 // Keep the CSR reduction order; only combine independent row-local work.
 template <class Index>
-__global__ void multiply_residual(int n,const Index* rp,const Index* ci,const double* av,
+__global__ void multiply_residual(int n,const Index* rp,const int* ci,const double* av,
     const double* x,const double* b,double* r) {
     int i=blockIdx.x*blockDim.x+threadIdx.x;if(i>=n)return;
     double value=0;for(auto j=rp[i];j<rp[i+1];++j)value+=av[j]*x[ci[j]];
@@ -35,14 +35,14 @@ __global__ void initial_relax(int n,const double* b,const double* l1,double* x) 
 }
 // Read the old iterate and write a separate buffer: in-place CSR Jacobi races.
 template <class Index>
-__global__ void multiply_relax(int n,const Index* rp,const Index* ci,const double* av,
+__global__ void multiply_relax(int n,const Index* rp,const int* ci,const double* av,
     const double* x,const double* b,const double* l1,double* next) {
     int i=blockIdx.x*blockDim.x+threadIdx.x;if(i>=n)return;
     double value=0;for(auto j=rp[i];j<rp[i+1];++j)value+=av[j]*x[ci[j]];
     next[i]=x[i]+(b[i]-value)/l1[i];
 }
 template <class Index>
-__global__ void multiply_add(int n,const Index* rp,const Index* ci,const double* av,
+__global__ void multiply_add(int n,const Index* rp,const int* ci,const double* av,
     const double* x,double alpha,double* y) {
     int i=blockIdx.x*blockDim.x+threadIdx.x;if(i>=n)return;
     double value=0;for(auto j=rp[i];j<rp[i+1];++j)value+=av[j]*x[ci[j]];
@@ -71,7 +71,7 @@ __global__ void dense_coarse(int n,const double* a,const double* b,double* x) {
 // Preserve NGSolve's sparse LDL factor and its dependency order. A warp
 // shares each row's products; row dependencies remain ordered on device.
 template <class Index>
-__global__ void sparse_coarse(int n,int used,const int* order,const Index* rp,const Index* ci,
+__global__ void sparse_coarse(int n,int used,const int* order,const Index* rp,const int* ci,
     const double* a,const double* dinv,const double* b,double* x,double* w) {
     int lane=threadIdx.x;
     for(int i=lane;i<used;i+=32)w[i]=0;
@@ -93,8 +93,8 @@ __global__ void sparse_coarse(int n,int used,const int* order,const Index* rp,co
     for(int i=lane;i<n;i+=32)x[i]=order[i]<0?0:w[order[i]];
 }
 template <class Index>
-__global__ void verify_factor(int n,int used,int64_t nz,const int* order,const Index* rp,const Index* ci,int* seen,int* err) {
-    const auto i=sparse_thread();
+__global__ void verify_factor(int n,int used,int64_t nz,const int* order,const Index* rp,const int* ci,int* seen,int* err) {
+    const auto i=int64_t(blockIdx.x)*blockDim.x+threadIdx.x;
     if(i<n&&(order[i]<-1||order[i]>=used))atomicExch(err,1);
     if(i<n&&order[i]>=0&&order[i]<used)atomicAdd(seen+order[i],1);
     if(i<used){auto first=rp[i],last=rp[i+1];
@@ -108,7 +108,7 @@ __global__ void verify_permutation(int used,const int* seen,int* err){int i=bloc
 // Cache the original sparse LDLt action in Radia-owned row-major storage.
 // Each warp computes one column using the original factor dependency order.
 template <class Index>
-__global__ void inverse_sparse_coarse(int used,const Index* rp,const Index* ci,const double* a,const double* di,double* inverse){
+__global__ void inverse_sparse_coarse(int used,const Index* rp,const int* ci,const double* a,const double* di,double* inverse){
     int column=blockIdx.x,lane=threadIdx.x;double* w=inverse+column;
     for(int i=lane;i<used;i+=32)w[size_t(i)*used]=i==column?1.:0.;__syncwarp();
     for(int i=0;i<used;++i){double value=w[size_t(i)*used];for(auto j=rp[i]+lane;j<rp[i+1];j+=32)w[size_t(ci[j])*used]-=a[j]*value;__syncwarp();}

@@ -29,7 +29,7 @@ namespace ngla
     const ColIdx *pi = colnr.Data()+fi, *pin = colnr.Data()+fin;
     while (pi < pin)
       {
-        _mm_prefetch (reinterpret_cast<void*>(pi), _MM_HINT_T2);
+        _mm_prefetch (reinterpret_cast<const char*>(pi), _MM_HINT_T2);
         pi += 64/sizeof(ColIdx);
       }
 

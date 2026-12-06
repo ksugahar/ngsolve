@@ -135,14 +135,15 @@ AmgReport System::setup_amg(int min_coarse, double theta) {
     if (m.complex_values) throw std::runtime_error("FEM device route: AMG applies to a real system");
     Stage stage(m.timing, "preconditioner_seconds");
     Csr a;
-    const int n = m.op.n, nnz = m.op.plan.nnz;
+    const int n = m.op.n;
+    const auto nnz = m.op.plan.nnz;
     a.n = a.m = n;
     a.nnz = nnz;
     a.rowptr.allocate(size_t(n) + 1, "AMG operator");
     a.columns.allocate(size_t(nnz), "AMG operator");
     a.values.allocate(size_t(nnz), "AMG operator");
-    ck(cudaMemcpy(a.rowptr.p, m.op.plan.rowptr.p, (size_t(n) + 1) * sizeof(int), cudaMemcpyDeviceToDevice), "AMG operator");
-    ck(cudaMemcpy(a.columns.p, m.op.plan.columns.p, size_t(nnz) * sizeof(int), cudaMemcpyDeviceToDevice), "AMG operator");
+    ck(cudaMemcpy(a.rowptr.p, m.op.plan.rowptr.p, (size_t(n) + 1) * sizeof(SparseIndex), cudaMemcpyDeviceToDevice), "AMG operator");
+    ck(cudaMemcpy(a.columns.p, m.op.plan.columns.p, size_t(nnz) * sizeof(SparseIndex), cudaMemcpyDeviceToDevice), "AMG operator");
     k_constrain_values<<<blocks_of(n), TH>>>(n, m.op.plan.rowptr.p, m.op.plan.columns.p, m.op.free_dofs.p, m.op.aux.p, a.values.p);
     ck_kernels("AMG operator");
     AmgOptions options;

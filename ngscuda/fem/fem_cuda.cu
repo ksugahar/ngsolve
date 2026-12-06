@@ -200,7 +200,7 @@ void System::update_tensors(const std::vector<const double*>& tensors) {
     assemble_values(m.op, m.complex_values);
 }
 
-int System::nonzeros() const { return impl_->op.plan.nnz; }
+std::int64_t System::nonzeros() const { return impl_->op.plan.nnz; }
 
 void System::probe_action(int which, const double* x, double* y) {
     Impl& m = *impl_;

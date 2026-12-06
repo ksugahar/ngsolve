@@ -7,7 +7,7 @@
 
 namespace ngs_cuda::fem {
 
-__global__ void k_strength(int n, const SparseIndex* rp, const SparseIndex* ci, const double* av, double theta, int* strong) {
+__global__ void k_strength(int n, const SparseIndex* rp, const int* ci, const double* av, double theta, int* strong) {
     const int i = blockIdx.x * blockDim.x + threadIdx.x;
     if (i >= n) return;
     double max_neg = 0, max_abs = 0;
@@ -27,11 +27,11 @@ __global__ void k_strength(int n, const SparseIndex* rp, const SparseIndex* ci, 
 }
 
 // Union of the strength graph and its transpose. Columns are sorted per row.
-__global__ void k_adjacent(int n, const SparseIndex* rp, const SparseIndex* ci, const int* strong, int* adjacent) {
+__global__ void k_adjacent(int n, const SparseIndex* rp, const int* ci, const int* strong, int* adjacent) {
     const int i = blockIdx.x * blockDim.x + threadIdx.x;
     if (i >= n) return;
     for (auto k = rp[i]; k < rp[i + 1]; ++k) {
-        const auto j = ci[k];
+        const int j = ci[k];
         auto low = rp[j], high = rp[j + 1] - 1;
         int reverse = 0;
         while (low <= high) {
@@ -44,7 +44,7 @@ __global__ void k_adjacent(int n, const SparseIndex* rp, const SparseIndex* ci, 
     }
 }
 
-__global__ void k_strong_degree(int n, const SparseIndex* rp, const SparseIndex* ci, const int* strong, int* degree) {
+__global__ void k_strong_degree(int n, const SparseIndex* rp, const int* ci, const int* strong, int* degree) {
     const int i = blockIdx.x * blockDim.x + threadIdx.x;
     if (i >= n) return;
     for (auto k = rp[i]; k < rp[i + 1]; ++k)
@@ -70,20 +70,20 @@ __global__ void k_pmis_init(int n, const SparseIndex* rp, const int* adjacent, c
     for (auto k = rp[i]; k < rp[i + 1]; ++k) connected |= adjacent[k];
     state[i] = connected ? UNDECIDED : ISOLATED;
 }
-__global__ void k_pmis_select(int n, const SparseIndex* rp, const SparseIndex* ci, const int* adjacent, const double* measure,
+__global__ void k_pmis_select(int n, const SparseIndex* rp, const int* ci, const int* adjacent, const double* measure,
                               const int* state, int* next) {
     const int i = blockIdx.x * blockDim.x + threadIdx.x;
     if (i >= n) return;
     next[i] = state[i];
     if (state[i] != UNDECIDED) return;
     for (auto k = rp[i]; k < rp[i + 1]; ++k) {
-        const auto j = ci[k];
+        const int j = ci[k];
         if (adjacent[k] && state[j] == UNDECIDED && (measure[j] > measure[i] || (measure[j] == measure[i] && j > i)))
             return;
     }
     next[i] = COARSE;
 }
-__global__ void k_pmis_mark(int n, const SparseIndex* rp, const SparseIndex* ci, const int* strong, const int* next, int* state, int* undecided) {
+__global__ void k_pmis_mark(int n, const SparseIndex* rp, const int* ci, const int* strong, const int* next, int* state, int* undecided) {
     const int i = blockIdx.x * blockDim.x + threadIdx.x;
     if (i >= n) return;
     int value = next[i];
@@ -98,7 +98,7 @@ __global__ void k_pmis_finish(int n, const int* state, int* counts) {
     const int i = blockIdx.x * blockDim.x + threadIdx.x;
     if (i < n) counts[i] = state[i] == COARSE || state[i] == UNDECIDED;
 }
-__global__ void k_interpolation_counts(int n, const SparseIndex* rp, const SparseIndex* ci, const int* strong, const int* flags, const int* state, int* counts) {
+__global__ void k_interpolation_counts(int n, const SparseIndex* rp, const int* ci, const int* strong, const int* flags, const int* state, int* counts) {
     const int i = blockIdx.x * blockDim.x + threadIdx.x;
     if (i >= n) return;
     if (flags[i]) { counts[i] = 1; return; }
@@ -111,16 +111,16 @@ __global__ void k_interpolation_counts(int n, const SparseIndex* rp, const Spars
     }
     counts[i] = total ? total : any_coarse;
 }
-__global__ void k_interpolation_fill(int n, const SparseIndex* rp, const SparseIndex* ci, const double* av, const int* strong, const int* flags,
-                                     const SparseIndex* coarse_index, const SparseIndex* prp, SparseIndex* pci, double* pv) {
+__global__ void k_interpolation_fill(int n, const SparseIndex* rp, const int* ci, const double* av, const int* strong, const int* flags,
+                                     const SparseIndex* coarse_index, const SparseIndex* prp, int* pci, double* pv) {
     const int i = blockIdx.x * blockDim.x + threadIdx.x;
     if (i >= n || prp[i + 1] == prp[i]) return;
     auto position = prp[i];
-    if (flags[i]) { pci[position] = coarse_index[i]; pv[position] = 1.; return; }
+    if (flags[i]) { pci[position] = int(coarse_index[i]); pv[position] = 1.; return; }
     double denominator = 0;
     int strong_coarse = 0;
     for (auto k = rp[i]; k < rp[i + 1]; ++k) {
-        const auto j = ci[k];
+        const int j = ci[k];
         if (j == i) denominator += av[k];
         else if (strong[k] && flags[j]) ++strong_coarse;
         else denominator += av[k];
@@ -128,29 +128,29 @@ __global__ void k_interpolation_fill(int n, const SparseIndex* rp, const SparseI
     if (fabs(denominator) < 1e-30) denominator = 1.;
     if (strong_coarse) {
         for (auto k = rp[i]; k < rp[i + 1]; ++k) {
-            const auto j = ci[k];
+            const int j = ci[k];
             if (j != i && strong[k] && flags[j]) {
-                pci[position] = coarse_index[j];
+                pci[position] = int(coarse_index[j]);
                 pv[position] = -av[k] / denominator;
                 ++position;
             }
         }
         return;
     }
-    SparseIndex best = -1;
+    int best = -1;
     double largest = -1;
     for (auto k = rp[i]; k < rp[i + 1]; ++k) {
-        const auto j = ci[k];
+        const int j = ci[k];
         if (j != i && flags[j] && fabs(av[k]) > largest) { largest = fabs(av[k]); best = j; }
     }
-    pci[position] = coarse_index[best];
+    pci[position] = int(coarse_index[best]);
     pv[position] = 1.;
 }
 __global__ void k_dense_clear(long long count, double* a) {
     const long long i = (long long)(blockIdx.x) * blockDim.x + threadIdx.x;
     if (i < count) a[i] = 0;
 }
-__global__ void k_dense_fill(int n, const SparseIndex* rp, const SparseIndex* ci, const double* av, double* a, double* diag) {
+__global__ void k_dense_fill(int n, const SparseIndex* rp, const int* ci, const double* av, double* a, double* diag) {
     const int i = blockIdx.x * blockDim.x + threadIdx.x;
     if (i >= n) return;
     double d = 0;
@@ -192,7 +192,7 @@ __global__ void k_label_init(int n, int* label, int* kernel) {
     label[i] = i;
     kernel[i] = 1;
 }
-__global__ void k_label_sweep(int n, const SparseIndex* rp, const SparseIndex* ci, const double* av, const int* label, int* next, int* changed) {
+__global__ void k_label_sweep(int n, const SparseIndex* rp, const int* ci, const double* av, const int* label, int* next, int* changed) {
     const int i = blockIdx.x * blockDim.x + threadIdx.x;
     if (i >= n) return;
     int smallest = label[i];
@@ -330,7 +330,7 @@ private:
     static Csr coarsen(Ledger& ledger, const Csr& a, double theta, int& coarse_rows, const char* name) {
         const int n = a.n, nnz = a.nnz, blocks = blocks_of(n);
         const SparseIndex* rp = a.rowptr.p;
-        const SparseIndex* ci = a.columns.p;
+        const int* ci = a.columns.p;
         Dev<int> strong(size_t(nnz), name), adjacent(size_t(nnz), name), degree(size_t(n), name), state(size_t(n), name), next(size_t(n), name);
         Dev<double> measure(size_t(n), name);
         Dev<int> undecided(1, name), flags(size_t(n), name);

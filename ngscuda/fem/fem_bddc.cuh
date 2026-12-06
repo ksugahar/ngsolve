@@ -149,7 +149,7 @@ __global__ void k_scale_rows(int n, const SparseIndex* rp, const double* weights
     const double s = weights[i] > 0 ? 1. / weights[i] : 0.;
     for (auto k = rp[i]; k < rp[i + 1]; ++k) values[k] *= s;
 }
-__global__ void k_scale_both(int n, const SparseIndex* rp, const SparseIndex* ci, const double* weights, double* values) {
+__global__ void k_scale_both(int n, const SparseIndex* rp, const int* ci, const double* weights, double* values) {
     const int i = blockIdx.x * blockDim.x + threadIdx.x;
     if (i >= n) return;
     const double s = weights[i] > 0 ? 1. / weights[i] : 0.;
@@ -172,7 +172,8 @@ __global__ void k_add_values(SparseIndex nnz, const double* a, const double* b, 
 struct CMat {
     int n = 0, m = 0;
     SparseIndex nnz = 0;
-    Dev<SparseIndex> rowptr, columns;
+    Dev<SparseIndex> rowptr;
+    Dev<int> columns;
     Dev<double> re, im;
 };
 inline void mult(const CMat& a, const double* xr, const double* xi, double* yr, double* yi) {
@@ -423,7 +424,7 @@ private:
         a.columns.allocate(size_t(s_.nnz), name);
         a.values.allocate(size_t(s_.nnz), name);
         ck(cudaMemcpy(a.rowptr.p, s_.rowptr.p, (size_t(nw_) + 1) * sizeof(SparseIndex), cudaMemcpyDeviceToDevice), name);
-        ck(cudaMemcpy(a.columns.p, s_.columns.p, size_t(s_.nnz) * sizeof(SparseIndex), cudaMemcpyDeviceToDevice), name);
+        ck(cudaMemcpy(a.columns.p, s_.columns.p, size_t(s_.nnz) * sizeof(int), cudaMemcpyDeviceToDevice), name);
         k_constrain_values<<<blocks_of(nw_), TH>>>(nw_, s_.rowptr.p, s_.columns.p, free_wb_.p, surrogate.p, a.values.p);
         ck_kernels(name);
         AmgOptions options;

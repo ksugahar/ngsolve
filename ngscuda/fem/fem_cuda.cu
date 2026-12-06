@@ -143,7 +143,7 @@ AmgReport System::setup_amg(int min_coarse, double theta) {
     a.columns.allocate(size_t(nnz), "AMG operator");
     a.values.allocate(size_t(nnz), "AMG operator");
     ck(cudaMemcpy(a.rowptr.p, m.op.plan.rowptr.p, (size_t(n) + 1) * sizeof(SparseIndex), cudaMemcpyDeviceToDevice), "AMG operator");
-    ck(cudaMemcpy(a.columns.p, m.op.plan.columns.p, size_t(nnz) * sizeof(SparseIndex), cudaMemcpyDeviceToDevice), "AMG operator");
+    ck(cudaMemcpy(a.columns.p, m.op.plan.columns.p, size_t(nnz) * sizeof(int), cudaMemcpyDeviceToDevice), "AMG operator");
     k_constrain_values<<<blocks_of(n), TH>>>(n, m.op.plan.rowptr.p, m.op.plan.columns.p, m.op.free_dofs.p, m.op.aux.p, a.values.p);
     ck_kernels("AMG operator");
     AmgOptions options;

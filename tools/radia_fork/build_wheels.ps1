@@ -60,7 +60,13 @@ function Step([string]$n, [scriptblock]$b) {
 }
 cmd /c "`"$VcVars`" -vcvars_ver=$MsvcVersion >nul && set" | ForEach-Object {
   if ($_ -match '^([^=]+)=(.*)$') { [Environment]::SetEnvironmentVariable($Matches[1], $Matches[2]) } }
-$env:_CL_ = "$env:_CL_ /utf-8".Trim()
+$pathMaps = foreach ($path in @($Netgen, $NGSolve, $Job) | Where-Object { $_ } | Select-Object -Unique) {
+  $prefix = [IO.Path]::GetFullPath($path).TrimEnd('')
+  '"/pathmap:{0}=."' -f $prefix
+  '"/d1trimfile:{0}/"' -f $prefix
+}
+$env:_CL_ = "$env:_CL_ /utf-8 /experimental:deterministic $($pathMaps -join ' ')".Trim()
+$env:LINK = "$env:LINK /PDBALTPATH:%_PDB%".Trim()
 $env:MKL_INTERFACE_LAYER = "LP64"
 $env:MKL_THREADING_LAYER = "SEQUENTIAL"
 $env:CMAKE_BUILD_PARALLEL_LEVEL = "$Cores"

@@ -25,7 +25,7 @@
   #define RTLD_NOW 0
   #define RTLD_LOCAL 0
   namespace {
-    void * dlopen (const char * path, int) { return (void*)LoadLibraryA (path); }
+    void * dlopen (const wchar_t * path, int) { return (void*)LoadLibraryW (path); }
     void * dlsym (void * handle, const char * name)
     { return (void*)GetProcAddress ((HMODULE)handle, name); }
     int dlclose (void * handle) { return FreeLibrary ((HMODULE)handle) ? 0 : -1; }
@@ -206,16 +206,25 @@ namespace ngs_gpu
         fs::create_directories (dir);
 
         auto src = dir / "kernel.cpp";
-        auto lib = dir / "kernel.so";
         std::ofstream(src) << source;
 
+#ifdef _WIN32
+        auto lib = dir / "kernel.dll";
+        std::wstring cmd = L"call ngscxx.bat --cpu-kernel \"" + src.wstring()
+          + L"\" \"" + (dir/"kernel.obj").wstring() + L"\" \"" + lib.wstring()
+          + L"\" >\"" + (dir/"log").wstring() + L"\" 2>&1";
+        const int result = _wsystem(cmd.c_str());
+#else
+        auto lib = dir / "kernel.so";
         const char * cxx = std::getenv ("NGS_GPU_CXX");
         const char * flags = std::getenv ("NGS_GPU_KEEP") ? " -O0 -g " : " -O2 ";
         std::string cmd = std::string(cxx ? cxx : "c++")
           + " -std=c++20 -fPIC -shared -DNGS_GPU_CPU -pthread " + flags
           + src.string() + " -o " + lib.string() + " 2>" + (dir/"log").string();
 
-        if (std::system (cmd.c_str()) != 0)
+        const int result = std::system(cmd.c_str());
+#endif
+        if (result != 0)
           {
             std::ifstream log (dir/"log");
             std::string txt ((std::istreambuf_iterator<char>(log)),
@@ -226,7 +235,7 @@ namespace ngs_gpu
         if (std::getenv ("NGS_GPU_KEEP"))
           std::cout << "ngs_gpu (cpu): generated kernel in " << src.string() << std::endl;
 
-        void * handle = dlopen (lib.string().c_str(), RTLD_NOW | RTLD_LOCAL);
+        void * handle = dlopen (lib.c_str(), RTLD_NOW | RTLD_LOCAL);
         if (!handle) Err (std::string("dlopen failed: ") + dlerror());
 
         auto res = std::make_shared<CpuLibrary> (handle, dir);

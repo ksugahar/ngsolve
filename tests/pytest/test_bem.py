@@ -1,7 +1,6 @@
 
 import pytest
 import numpy as np
-import shutil
 
 from netgen.occ import *
 from ngsolve import *
@@ -506,8 +505,6 @@ def test_laplace_dtn_cg_solve_converges_to_docu_fundamental_solution():
 @pytest.mark.parametrize("device", ["cpu", "gpu"])
 @pytest.mark.parametrize("operator_name", ["HelmholtzCF", "HelmholtzDL", "MaxwellDL"])
 def test_fp32_device_fmm_matches_fp64(operator_name, device):
-    if device == "cpu" and shutil.which("c++") is None:
-        pytest.skip("no C++ compiler for the CPU device")
     if device == "gpu" and pytest.importorskip("ngsolve.gpu").backend == "host":
         pytest.skip("no GPU device")
     mesh = _sphere_mesh(maxh=0.4)

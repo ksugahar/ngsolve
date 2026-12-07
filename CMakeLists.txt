@@ -512,6 +512,7 @@ if(WIN32)
 @echo off
 setlocal
 set "NGSCXX_DIR=%~dp0"
+if /i "%~1"=="--cpu-kernel" if defined NGS_GPU_CXX set "NGSOLVE_JIT_CXX=%NGS_GPU_CXX%"
 if not defined NGSOLVE_JIT_CXX set "NGSOLVE_JIT_CXX=cl"
 if defined NGSOLVE_JIT_VCVARSALL goto ngs_init_vs
 call :ngs_check_compiler && where /q link && goto ngs_compiler_ready
@@ -537,13 +538,18 @@ exit /b %errorlevel%
   get_filename_component(VC_BIN_DIR ${CMAKE_CXX_COMPILER} PATH)
   find_file(VCVARSALL vcvarsall.bat PATHS ${VC_BIN_DIR}/../../ ${VC_BIN_DIR}/../../../../../../Auxiliary/Build/)
   set( ngscxx_set_script_dir "\
+@echo off
+setlocal
 set NGSCXX_DIR=%~dp0
 call \"${VCVARSALL}\" amd64
+if errorlevel 1 exit /b 1
+if /i \"%~1\"==\"--cpu-kernel\" if defined NGS_GPU_CXX set \"NGSOLVE_JIT_CXX=%NGS_GPU_CXX%\"
+if not defined NGSOLVE_JIT_CXX set \"NGSOLVE_JIT_CXX=cl\"
 " )
-    set(ngscxx_driver cl)
+    set(ngscxx_driver "\"%NGSOLVE_JIT_CXX%\"")
   endif()
   if(SKBUILD)
-    string(APPEND ngscxx_set_script_dir "for /f \"delims=\" %%a in ('python -c \"import ngsolve.config as c; print(c.get_compile_include_args())\"') do set NGS_INCLUDE_ARGS=%%a\n")
+    string(APPEND ngscxx_compile_setup "for /f \"delims=\" %%a in ('python -c \"import ngsolve.config as c; print(c.get_compile_include_args())\"') do set NGS_INCLUDE_ARGS=%%a\n")
     set( ngscxx_includes "${ngscxx_includes} %NGS_INCLUDE_ARGS%" )
   else()
     set( ngscxx_includes "${ngscxx_includes} /I\"%NGSCXX_DIR%/${BIN_TO_INC_RELPATH}\"" )
@@ -666,8 +672,16 @@ endif()
 
 if(WIN32)
     set(NGSCXX_COMMAND ngscxx.bat)
+    set(ngscxx_cpu_kernel [=[
+:ngs_cpu_kernel
+set "NGS_CPU_OPT=/O2"
+if defined NGS_GPU_KEEP set "NGS_CPU_OPT=/Od /Z7"
+@ngscxx_driver@ /nologo /std:c++20 /EHsc /MD /LD /DNGS_GPU_CPU %NGS_CPU_OPT% /Fo"%~3" /Fe"%~4" "%~2" /link /IMPLIB:"%~dp4kernel.lib"
+exit /b %errorlevel%
+]=])
+    string(CONFIGURE "${ngscxx_cpu_kernel}" ngscxx_cpu_kernel @ONLY)
     file(GENERATE OUTPUT ${CMAKE_CURRENT_BINARY_DIR}/ngscxx.bat
-                  CONTENT "${ngscxx_set_script_dir}\n ${ngscxx_driver} /c ${ngscxx_flags} ${ngscxx_includes} %*\n"
+                  CONTENT "${ngscxx_set_script_dir}\nif /i \"%~1\"==\"--cpu-kernel\" goto ngs_cpu_kernel\n${ngscxx_compile_setup}\n${ngscxx_driver} /c ${ngscxx_flags} ${ngscxx_includes} %*\nexit /b %errorlevel%\n${ngscxx_cpu_kernel}"
                   CONDITION $<CONFIG:${CMAKE_BUILD_TYPE}>
                   )
     file(GENERATE OUTPUT ${CMAKE_CURRENT_BINARY_DIR}/ngsld.bat

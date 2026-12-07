@@ -1,6 +1,5 @@
 import pytest
 import numpy as np
-import shutil
 
 import ngsolve.bem as bem
 import ngsolve.fmm as fmm
@@ -156,8 +155,6 @@ def test_basematrix():
 
 @pytest.mark.parametrize("device", ["none", "cpu", "gpu"])
 def test_coarse_target_leaves(device):
-    if device == "cpu" and shutil.which("c++") is None:
-        pytest.skip("no C++ compiler for the CPU device")
     if device == "gpu" and pytest.importorskip("ngsolve.gpu").backend == "host":
         pytest.skip("no GPU device")
     fp32 = device == "gpu"

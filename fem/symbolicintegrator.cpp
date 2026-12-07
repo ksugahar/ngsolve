@@ -1632,6 +1632,23 @@ namespace ngfem
   Timer timer_SymbBFImultsym("SymbolicBFI multsym");
   */
 
+  // The SIMD shape matrix can exceed the remaining scratch space on
+  // high-order elements. Give only that buffer independent storage.
+  template <typename T>
+  static FlatMatrix<T> ShapeScratchMatrix(size_t height, size_t width,
+                                          LocalHeap & lh, Array<T> & storage)
+  {
+    const size_t available = lh.Available();
+    if (available > LocalHeap::ALIGN &&
+        (width == 0 || height <= (available - LocalHeap::ALIGN - 1) / sizeof(T) / width))
+      return FlatMatrix<T>(height, width, lh);
+
+    if (width != 0 && height > std::numeric_limits<size_t>::max() / sizeof(T) / width)
+      throw Exception("Shape scratch matrix size exceeds addressable memory");
+    storage.SetSize(height * width);
+    return FlatMatrix<T>(height, width, storage.Data());
+  }
+
   template <typename SCAL, typename SCAL_SHAPES, typename SCAL_RES>
   void SymbolicBilinearFormIntegrator ::
   T_CalcElementMatrixAdd (const FiniteElement & fel,
@@ -1738,13 +1755,15 @@ namespace ngfem
                       size_t vdim1 = use_vs ? ev1->VSDim() : dim_proxy1;
                       size_t vdim2 = use_vs ? ev2->VSDim() : dim_proxy2;
 
-                      FlatMatrix<SIMD<SCAL_SHAPES>> bbmat1(elmat.Width() * vdim1, ir.Size(), lh);
-                      FlatMatrix<SIMD<SCAL>> bdbmat1(elmat.Width() * vdim2, ir.Size(), lh);
+                      Array<SIMD<SCAL_SHAPES>> storage1, storage2;
+                      Array<SIMD<SCAL>> weighted_storage;
+                      auto bbmat1 = ShapeScratchMatrix(elmat.Width() * vdim1, ir.Size(), lh, storage1);
+                      auto bdbmat1 = ShapeScratchMatrix(elmat.Width() * vdim2, ir.Size(), lh, weighted_storage);
                       FlatMatrix<SIMD<SCAL_SHAPES>> bbmat2 =
                               samediffop ?
                                 bbmat1
                                 :
-                                FlatMatrix<SIMD<SCAL_SHAPES>>(elmat.Height() * vdim2, ir.Size(), lh);
+                                ShapeScratchMatrix(elmat.Height() * vdim2, ir.Size(), lh, storage2);
 
                       FlatMatrix<SIMD<SCAL>> hbdbmat1(elmat.Width(), vdim2 * ir.Size(), bdbmat1.Data());
                       FlatMatrix<SIMD<SCAL_SHAPES>> hbbmat2(elmat.Height(), vdim2 * ir.Size(), bbmat2.Data());
@@ -2359,8 +2378,10 @@ namespace ngfem
             IntRange r1k = proxy1->Evaluator()->UsedDofs(fel_trial, fnr);
             IntRange r2k = proxy2->Evaluator()->UsedDofs(fel_test, fnr);
             size_t nk = cols.Size();
-            FlatMatrix<SIMD<SCAL>> bdb(r1k.Size()*dim_proxy2, nk, lh);
-            FlatMatrix<SIMD<SCAL_SHAPES>> bb2(r2k.Size()*dim_proxy2, nk, lh);
+            Array<SIMD<SCAL>> weighted_storage;
+            Array<SIMD<SCAL_SHAPES>> shape_storage;
+            auto bdb = ShapeScratchMatrix(r1k.Size()*dim_proxy2, nk, lh, weighted_storage);
+            auto bb2 = ShapeScratchMatrix(r2k.Size()*dim_proxy2, nk, lh, shape_storage);
             bdb = 0.0;
             for (size_t j = 0; j < dim_proxy2; j++)
               {
@@ -2385,7 +2406,8 @@ namespace ngfem
 
     if (dim_proxy2 < dim_proxy1)
       {
-        FlatMatrix<SIMD<SCAL>> bdbmat1(elmat.Width()*dim_proxy2, nip, lh);
+        Array<SIMD<SCAL>> weighted_storage;
+        auto bdbmat1 = ShapeScratchMatrix(elmat.Width()*dim_proxy2, nip, lh, weighted_storage);
         FlatMatrix<SIMD<SCAL>> hbdbmat1(elmat.Width(), dim_proxy2*nip,
                                         &bdbmat1(0,0));
         {
@@ -2413,7 +2435,8 @@ namespace ngfem
       }
     else
       {
-        FlatMatrix<SIMD<SCAL>> bdbmat2(elmat.Height()*dim_proxy1, nip, lh);
+        Array<SIMD<SCAL>> weighted_storage;
+        auto bdbmat2 = ShapeScratchMatrix(elmat.Height()*dim_proxy1, nip, lh, weighted_storage);
         FlatMatrix<SIMD<SCAL>> hbdbmat2(elmat.Height(), dim_proxy1*nip,
                                         &bdbmat2(0,0));
         {
@@ -2531,10 +2554,11 @@ namespace ngfem
                             }
 
                         
-                        FlatMatrix<SIMD<SCAL_SHAPES>> bbmat1(elmat.Width()*dim_proxy1, mir.Size(), lh);
+                        Array<SIMD<SCAL_SHAPES>> storage1, storage2;
+                        auto bbmat1 = ShapeScratchMatrix(elmat.Width()*dim_proxy1, mir.Size(), lh, storage1);
                         bool samediffop = false; // not yet available
                         FlatMatrix<SIMD<SCAL_SHAPES>> bbmat2 = samediffop ?
-                          bbmat1 : FlatMatrix<SIMD<SCAL_SHAPES>>(elmat.Height()*dim_proxy2, mir.Size(), lh);
+                          bbmat1 : ShapeScratchMatrix(elmat.Height()*dim_proxy2, mir.Size(), lh, storage2);
 
                         {
                           // RegionTimer regbmat(timer_SymbBFIbmat);

@@ -158,6 +158,11 @@ elseif(NOT BUILD_FOR_CONDA)
     set(CMAKE_INSTALL_RPATH_USE_LINK_PATH TRUE)
 endif()
 set(CMAKE_INSTALL_RPATH "${NETGEN_RPATH_TOKEN};${NETGEN_RPATH_TOKEN}/${NETGEN_RPATH}")
+if(SKBUILD AND UNIX AND NOT APPLE)
+    # A wheel's shared libraries live one directory below Python's platlib.
+    # Runtime dependency wheels can install their libraries in the venv's lib.
+    list(APPEND CMAKE_INSTALL_RPATH "${NETGEN_RPATH_TOKEN}/../../..")
+endif()
 
 #######################################################################
 set(ngs_install_dir EXPORT ngsolve-targets RUNTIME DESTINATION ${NGSOLVE_INSTALL_DIR_BIN} COMPONENT ngsolve LIBRARY DESTINATION ${NGSOLVE_INSTALL_DIR_LIB} COMPONENT ngsolve_devel ARCHIVE DESTINATION ${NGSOLVE_INSTALL_DIR_LIB} COMPONENT ngsolve_devel )

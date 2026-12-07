@@ -159,15 +159,18 @@ def test_huge_sizes_memoryerror(expr):
 
 
 @pytest.mark.parametrize("expr", [
-    "la.SparseMatrixd.CreateFromCOO([0],[0],[1.0], 10**12, 10**12)",
+    pytest.param(
+        "sparse_matrix.CreateFromCOO([0],[0],[1.0], 10**12, 10**12)",
+        id="la.SparseMatrixd.CreateFromCOO([0],[0],[1.0], 10**12, 10**12)",
+    ),
     "IntegrationRule(ET.TET, 1000)",
     "BSpline(10**7, [0.5], [5])",
     "x.Compile(realcompile=True, maxderiv=-10**9)",
     "x.Compile(maxderiv=3)",
 ])
 def test_huge_sizes_valueerror(expr):
-    if "SparseMatrixd" in expr and not hasattr(la, "SparseMatrixd"):
-        pytest.skip("SparseMatrix class name differs")
+    if expr.startswith("sparse_matrix."):
+        sparse_matrix = getattr(la, "SparseMatrixd", None) or la.SparseMatrixdouble
     with pytest.raises(ValueError):
         eval(expr)
 

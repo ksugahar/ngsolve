@@ -45,7 +45,17 @@ CMAKE_CXX_COMPILER           = "@CMAKE_CXX_COMPILER@"
 CMAKE_CUDA_COMPILER          = "@CMAKE_CUDA_COMPILER@"
 CMAKE_C_COMPILER             = "@CMAKE_C_COMPILER@"
 CMAKE_LINKER                 = "@CMAKE_LINKER@"
-CMAKE_INSTALL_PREFIX         = "@CMAKE_INSTALL_PREFIX@"
+def __getattr__(name):
+    if name != "CMAKE_INSTALL_PREFIX":
+        raise AttributeError(name)
+    from pathlib import Path
+    from os.path import relpath
+
+    return str((Path(__file__).resolve().parents[2] / relpath(".", NGSOLVE_INSTALL_DIR_PYTHON)).resolve())
+
+
+if not is_python_package:
+    CMAKE_INSTALL_PREFIX = "@NGSOLVE_CONFIG_INSTALL_PREFIX@"
 CMAKE_CXX_COMPILER_LAUNCHER  = "@CMAKE_CXX_COMPILER_LAUNCHER@"
 
 version = NGSOLVE_VERSION_GIT
@@ -121,7 +131,9 @@ def get_compile_include_args():
     import sys
     if sys.platform == "win32":
         q = chr(34)
-        return " ".join("/I" + q + d + q for d in get_include_dirs())
+        import sysconfig
+        dirs = [*get_include_dirs(), sysconfig.get_path("include")]
+        return " ".join("/I" + q + d + q for d in dict.fromkeys(dirs))
     return " ".join("-I" + d for d in get_include_dirs())
 
 

@@ -152,7 +152,9 @@ endif (ADDITIONAL_PATHS)
 #######################################################################
 # use rpath
 set(CMAKE_MACOSX_RPATH TRUE)
-if(NOT BUILD_FOR_CONDA)
+if(SKBUILD)
+    set(CMAKE_INSTALL_RPATH_USE_LINK_PATH FALSE)
+elseif(NOT BUILD_FOR_CONDA)
     set(CMAKE_INSTALL_RPATH_USE_LINK_PATH TRUE)
 endif()
 set(CMAKE_INSTALL_RPATH "${NETGEN_RPATH_TOKEN};${NETGEN_RPATH_TOKEN}/${NETGEN_RPATH}")
@@ -265,7 +267,19 @@ if (USE_LAPACK)
     if(NOT LAPACK_LIBRARIES)
       find_package(LAPACK REQUIRED)
     endif()
-    target_link_libraries(ngs_lapack INTERFACE "${LAPACK_LIBRARIES}")
+    if(SKBUILD)
+      foreach(lib IN LISTS LAPACK_LIBRARIES)
+        if(IS_ABSOLUTE "${lib}")
+          get_filename_component(library_name "${lib}" NAME)
+          list(APPEND NGSOLVE_LAPACK_LIBRARY_NAMES "${library_name}")
+        else()
+          list(APPEND NGSOLVE_LAPACK_LIBRARY_NAMES "${lib}")
+        endif()
+      endforeach()
+      target_link_libraries(ngs_lapack INTERFACE "$<BUILD_INTERFACE:${LAPACK_LIBRARIES}>")
+    else()
+      target_link_libraries(ngs_lapack INTERFACE "${LAPACK_LIBRARIES}")
+    endif()
     list(APPEND NGSOLVE_COMPILE_DEFINITIONS LAPACK)
 endif (USE_LAPACK)
 
@@ -293,7 +307,11 @@ if (USE_MKL)
     unset(USE_MPI CACHE)
     find_package(MKL REQUIRED)
     set(USE_MPI ${NG_USE_MPI} CACHE STRING "enable mpi parallelization")
-    target_include_directories(ngs_lapack INTERFACE "${MKL_INCLUDE_DIRS}")
+    if(SKBUILD)
+      target_include_directories(ngs_lapack INTERFACE "$<BUILD_INTERFACE:${MKL_INCLUDE_DIRS}>")
+    else()
+      target_include_directories(ngs_lapack INTERFACE "${MKL_INCLUDE_DIRS}")
+    endif()
     list(APPEND NGSOLVE_COMPILE_DEFINITIONS_PRIVATE USE_MKL)
 
     if("${MKL_INTERFACE_LAYER}" STREQUAL "_ilp64" OR ${MKL_INTERFACE} STREQUAL "ilp64")
@@ -424,6 +442,31 @@ endforeach()
 string(TOUPPER "CMAKE_CXX_FLAGS_${CMAKE_BUILD_TYPE}" build_type_name)
 set(ngscxx_flags "${${build_type_name}} ${CMAKE_CXX_FLAGS} ${ngscxx_define_flags}")
 
+if(SKBUILD)
+  # Use portable release defaults instead of replaying the build host's flags.
+  if(MSVC)
+    set(ngscxx_flags "/O2 /Ob2 /DNDEBUG /DWIN32 /D_WINDOWS /GR /EHsc ${ngscxx_define_flags}")
+  else()
+    set(ngscxx_flags "-O3 -DNDEBUG ${ngscxx_define_flags}")
+  endif()
+  if(CMAKE_CXX_COMPILER_ID STREQUAL "IntelLLVM")
+    string(APPEND ngscxx_flags " -fp-model=precise")
+  endif()
+  if(CMAKE_CXX_FLAGS MATCHES "(^| )-flax-vector-conversions( |$)")
+    string(APPEND ngscxx_flags " -flax-vector-conversions")
+  endif()
+  # The installed headers use the wheel's architecture-specific intrinsics.
+  string(REGEX MATCHALL "(^| )(-march=|/arch:)[A-Za-z0-9_.+-]+" ngs_jit_arch_flags
+    "${CMAKE_CXX_FLAGS}")
+  foreach(flag IN LISTS ngs_jit_arch_flags)
+    string(APPEND ngscxx_flags " ${flag}")
+  endforeach()
+  if(CMAKE_CXX_COMPILER_ID STREQUAL "IntelLLVM")
+    string(APPEND ngscxx_flags " -static-intel")
+    set(ngsld_flags "-static-intel")
+  endif()
+endif()
+
 if(WIN32)
   string(REPLACE "/Zi " " " ngscxx_flags ${ngscxx_flags})
 endif(WIN32)
@@ -445,6 +488,10 @@ endif(MSVC)
 set(ngscxx_include_dirs ${NETGEN_MPI_CXX_INCLUDE_PATH} ${MKL_INCLUDE_DIRS} ${MUMPS_INCLUDE_DIR} ${NETGEN_PYTHON_INCLUDE_DIRS} ${UMFPACK_INCLUDE_DIR} ${VTUNE_INCLUDE_DIR})
 
 
+if(SKBUILD)
+  set(ngscxx_include_dirs "")
+endif()
+
 foreach( d ${ngscxx_include_dirs} )
   if(WIN32)
     set( ngscxx_includes "${ngscxx_includes} /I\"${d}\"" )
@@ -455,12 +502,41 @@ endforeach()
 
 file(RELATIVE_PATH BIN_TO_INC_RELPATH ${NETGEN_BINARY_DIR} ${NETGEN_INCLUDE_DIR})
 if(WIN32)
+  if(SKBUILD)
+    set(ngscxx_set_script_dir [=[
+@echo off
+setlocal
+set "NGSCXX_DIR=%~dp0"
+if not defined NGSOLVE_JIT_CXX set "NGSOLVE_JIT_CXX=cl"
+if defined NGSOLVE_JIT_VCVARSALL goto ngs_init_vs
+call :ngs_check_compiler && where /q link && goto ngs_compiler_ready
+set "VSWHERE=%ProgramFiles(x86)%\Microsoft Visual Studio\Installer\vswhere.exe"
+if not exist "%VSWHERE%" goto ngs_compiler_missing
+for /f "usebackq delims=" %%a in (`"%VSWHERE%" -latest -products * -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 -property installationPath`) do set "NGSOLVE_JIT_VCVARSALL=%%a\VC\Auxiliary\Build\vcvarsall.bat"
+if not defined NGSOLVE_JIT_VCVARSALL goto ngs_compiler_missing
+:ngs_init_vs
+call "%NGSOLVE_JIT_VCVARSALL%" amd64
+if errorlevel 1 exit /b 1
+call :ngs_check_compiler && where /q link && goto ngs_compiler_ready
+:ngs_compiler_missing
+>&2 echo NGSolve JIT requires MSVC. Activate a Visual Studio developer environment or set NGSOLVE_JIT_VCVARSALL and NGSOLVE_JIT_CXX.
+exit /b 1
+:ngs_check_compiler
+if exist "%NGSOLVE_JIT_CXX%" exit /b 0
+where /q "%NGSOLVE_JIT_CXX%"
+exit /b %errorlevel%
+:ngs_compiler_ready
+]=])
+    set(ngscxx_driver "\"%NGSOLVE_JIT_CXX%\"")
+  else()
   get_filename_component(VC_BIN_DIR ${CMAKE_CXX_COMPILER} PATH)
   find_file(VCVARSALL vcvarsall.bat PATHS ${VC_BIN_DIR}/../../ ${VC_BIN_DIR}/../../../../../../Auxiliary/Build/)
   set( ngscxx_set_script_dir "\
 set NGSCXX_DIR=%~dp0
 call \"${VCVARSALL}\" amd64
 " )
+    set(ngscxx_driver cl)
+  endif()
   if(SKBUILD)
     string(APPEND ngscxx_set_script_dir "for /f \"delims=\" %%a in ('python -c \"import ngsolve.config as c; print(c.get_compile_include_args())\"') do set NGS_INCLUDE_ARGS=%%a\n")
     set( ngscxx_includes "${ngscxx_includes} %NGS_INCLUDE_ARGS%" )
@@ -469,6 +545,27 @@ call \"${VCVARSALL}\" amd64
     set( ngscxx_includes "${ngscxx_includes} /I\"%NGSCXX_DIR%/${BIN_TO_INC_RELPATH}/include\"" )
   endif()
 else()
+  if(SKBUILD)
+    get_filename_component(ngs_jit_compiler "${CMAKE_CXX_COMPILER}" NAME)
+    set(ngscxx_set_script_dir [=[
+NGSCXX_DIR=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)
+PY_INCLUDE_FLAGS=-I$(python3 -c "import sysconfig; print(sysconfig.get_path('include'))")
+NGSCXX="${NGSOLVE_JIT_CXX:-@ngs_jit_compiler@}"
+if ! command -v "$NGSCXX" >/dev/null 2>&1; then
+  printf '%s\n' "NGSolve JIT compiler '$NGSCXX' was not found. Set NGSOLVE_JIT_CXX or update PATH." >&2
+  exit 127
+fi
+ngs_jit_driver() {
+  if [ -n "${NGSOLVE_JIT_GCC_TOOLCHAIN:-}" ]; then
+    "$NGSCXX" "--gcc-toolchain=$NGSOLVE_JIT_GCC_TOOLCHAIN" "$@"
+  else
+    "$NGSCXX" "$@"
+  fi
+}
+export CCACHE_NOHASHDIR=1
+]=])
+    string(CONFIGURE "${ngscxx_set_script_dir}" ngscxx_set_script_dir @ONLY)
+  else()
   set( ngscxx_set_script_dir "\
 NGSCXX_DIR=$( cd $(dirname $0); pwd )
 PY_INCLUDE_FLAGS=-I$(python3 -c\"import sysconfig;print(sysconfig.get_path('include'))\")
@@ -478,6 +575,7 @@ if [ -f ${CMAKE_CXX_COMPILER} ]
 fi
 export CCACHE_NOHASHDIR=1
 ")
+  endif()
   if(SKBUILD)
     set( ngscxx_includes "${ngscxx_includes} \$NGS_INCLUDE_ARGS" )
   else()
@@ -564,7 +662,7 @@ endif()
 if(WIN32)
     set(NGSCXX_COMMAND ngscxx.bat)
     file(GENERATE OUTPUT ${CMAKE_CURRENT_BINARY_DIR}/ngscxx.bat
-                  CONTENT "${ngscxx_set_script_dir}\n cl /c ${ngscxx_flags} ${ngscxx_includes} %*\n"
+                  CONTENT "${ngscxx_set_script_dir}\n ${ngscxx_driver} /c ${ngscxx_flags} ${ngscxx_includes} %*\n"
                   CONDITION $<CONFIG:${CMAKE_BUILD_TYPE}>
                   )
     file(GENERATE OUTPUT ${CMAKE_CURRENT_BINARY_DIR}/ngsld.bat
@@ -574,7 +672,11 @@ if(WIN32)
 else(WIN32)
     set(NGSCXX_COMMAND ngscxx)
     set(ngscxx_compile_command "$NGSCXX ${ngscxx_flags} ${ngscxx_includes} $*")
-    if(CCACHE_FOUND)
+    set(ngsld_driver "$NGSCXX")
+    if(SKBUILD)
+      set(ngscxx_compile_command "ngs_jit_driver ${ngscxx_flags} ${ngscxx_includes} \"$@\"")
+      set(ngsld_driver "ngs_jit_driver")
+    elseif(CCACHE_FOUND)
       set(ngscxx_compile_command "
 if [ -f ${CCACHE_FOUND} ]
   then ${CCACHE_FOUND} ${ngscxx_compile_command}
@@ -585,7 +687,7 @@ fi")
                   CONTENT "${ngscxx_header}\n${ngscxx_compile_command}\n"
                   CONDITION $<COMPILE_LANGUAGE:CXX>
                   )
-    file(GENERATE OUTPUT ${CMAKE_CURRENT_BINARY_DIR}/ngsld CONTENT "${ngsld_header}\n$NGSCXX ${ngsld_flags} $*\n")
+    file(GENERATE OUTPUT ${CMAKE_CURRENT_BINARY_DIR}/ngsld CONTENT "${ngsld_header}\n${ngsld_driver} ${ngsld_flags} \"$@\"\n")
     install (PROGRAMS ${CMAKE_CURRENT_BINARY_DIR}/ngscxx DESTINATION ${NGSOLVE_INSTALL_DIR_SCRIPTS} COMPONENT ngsolve_devel )
     install (PROGRAMS ${CMAKE_CURRENT_BINARY_DIR}/ngsld DESTINATION ${NGSOLVE_INSTALL_DIR_SCRIPTS} COMPONENT ngsolve_devel )
 endif(WIN32)
@@ -654,6 +756,12 @@ configure_file(
 
 get_filename_component(NGS_CMAKE_DIR_ABS ${NGSOLVE_INSTALL_DIR_CMAKE} ABSOLUTE BASE_DIR ${CMAKE_INSTALL_PREFIX})
 file(RELATIVE_PATH CMAKE_TO_PREFIX_RELPATH ${NGS_CMAKE_DIR_ABS} ${CMAKE_INSTALL_PREFIX})
+if(SKBUILD)
+  get_filename_component(NGSOLVE_CONFIG_COMPILER "${CMAKE_CXX_COMPILER}" NAME)
+else()
+  set(NGSOLVE_CONFIG_COMPILER "${CMAKE_CXX_COMPILER}")
+  set(NGSOLVE_CONFIG_MKL_LIBRARIES "${MKL_LIBRARIES}")
+endif()
 configure_file(${CMAKE_CURRENT_SOURCE_DIR}/cmake/NGSolveConfig.cmake.in
   ${CMAKE_CURRENT_BINARY_DIR}/NGSolveConfig.cmake @ONLY ESCAPE_QUOTES)
 

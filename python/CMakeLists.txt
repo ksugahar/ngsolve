@@ -1,4 +1,15 @@
 set(NGSOLVE_USE_MKL $<BOOL:${USE_MKL}>)
+# Wheel consumers discover compilers and the installation prefix locally.
+if(SKBUILD)
+    foreach(var CMAKE_CXX_COMPILER CMAKE_CUDA_COMPILER CMAKE_C_COMPILER
+                CMAKE_LINKER CMAKE_CXX_COMPILER_LAUNCHER)
+        get_filename_component(${var} "${${var}}" NAME)
+    endforeach()
+    set(NETGEN_DIR "")
+    set(NGSOLVE_CONFIG_INSTALL_PREFIX "")
+else()
+    set(NGSOLVE_CONFIG_INSTALL_PREFIX "${CMAKE_INSTALL_PREFIX}")
+endif()
 configure_file(config/config.py ${CMAKE_CURRENT_BINARY_DIR}/config.py @ONLY)
 
 if(NETGEN_USE_PYTHON)

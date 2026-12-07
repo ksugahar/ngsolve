@@ -1,3 +1,4 @@
+from os import environ
 from shutil import which
 import glob
 import pathlib
@@ -9,9 +10,16 @@ import netgen.config as ngc
 import ngsolve.config as ngsc
 
 def find_compiler():
-    compiler = which(ngsc.CMAKE_CXX_COMPILER) or which(ngsc.CMAKE_CXX_COMPILER).split('/')[-1] or which('g++') or which('c++') or which('clang++')
-    if compiler is None:
-        raise RuntimeError("No compiler found")
+    configured = ngsc.CMAKE_CXX_COMPILER
+    requested = environ.get("NGSOLVE_JIT_CXX", configured)
+    compiler = which(requested)
+    if not compiler and not ngsc.is_python_package and "NGSOLVE_JIT_CXX" not in environ:
+        compiler = which(pathlib.Path(configured).name) or which("c++")
+    if not compiler:
+        raise RuntimeError(
+            f"NGSolve JIT compiler {requested!r} was not found. "
+            "Set NGSOLVE_JIT_CXX or update PATH."
+        )
     ccache = which('ccache')
     if ccache:
         return [ccache, compiler]

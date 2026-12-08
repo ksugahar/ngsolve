@@ -142,6 +142,9 @@ namespace ngsfmm
     // geo[5q..5q+4] of the target relative to the node center; scale = Scale() of the nodes (the gradient: EvaluateMPDeriv)
     void AddM2P (const FMMDeviceTree & tree, int pool, double scale, FlatArray<int> target, FlatArray<int> first,
                  FlatArray<int> count, FlatArray<int> slot, FlatArray<double> geo);
+    void AddM2P (const FMMDeviceTree & tree, int pool, double scale, FlatArray<int> target, FlatArray<int> first,
+                 FlatArray<int> count, FlatArray<int> slot, FlatArray<double> geo,
+                 FlatArray<FMMIndexRange> sources, const FMMInteractionExclusions & exclusions);
     // the near field from the sources of p2m: entry e adds to target[e] the source ranges [list[e], list[e]+lcount[e])
     // of ranges (first source, count pairs); no two entries of a call share a target; the gradient only from charges
     // (Lame; L2POnDevice leaves the gradients from dipoles to the host's EvaluateDeriv)
@@ -185,6 +188,13 @@ namespace ngsfmm
                    double source_rtyp, double target_rtyp, int os, int ot, double len, double theta,
                    const FMMDeviceTree & src, int src_pool, const FMMDeviceTree & tgt, int tgt_pool,
                    FlatArray<double> phi, FlatArray<int> flip, FlatArray<int> src_idx, FlatArray<int> tgt_idx);
+    // The intervals describe each S->R lane. Fully excluded lanes are omitted.
+    // Split mixed lanes before passing them to this overload.
+    void AddGroup (FMMTranslation variant, std::variant<double,std::complex<double>> kappa,
+                   double source_rtyp, double target_rtyp, int os, int ot, double len, double theta,
+                   const FMMDeviceTree & src, int src_pool, const FMMDeviceTree & tgt, int tgt_pool,
+                   FlatArray<double> phi, FlatArray<int> flip, FlatArray<int> src_idx, FlatArray<int> tgt_idx,
+                   FlatArray<FMMExcludedPair> intervals, const FMMInteractionExclusions & exclusions);
     // launched before the first pass
     void SetP2M (std::shared_ptr<FMMDeviceP2M> p2m);
     // launched after the last pass

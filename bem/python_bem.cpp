@@ -188,8 +188,11 @@ py::dict FMMInfoToDict (const FMMOperatorInfo & info)
 }
 
 
+namespace ngsbem { void ExportLaplacePolygonBatch (py::module_ & m); }
+
 void NGS_DLL_HEADER ExportNgsbem(py::module_ &m)
 {
+  ExportLaplacePolygonBatch(m);
 
   // ****************************   Multipole stuff *********************************
   

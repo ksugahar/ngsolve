@@ -1831,6 +1831,44 @@ namespace ngsfmm
                         UploadBuffer (im.device, slot), UploadReal (im.device, geo, im.fp64) });
   }
 
+  void FMMDeviceL2P :: AddM2P (const FMMDeviceTree & tree, int pool, double scale, FlatArray<int> target,
+                               FlatArray<int> first, FlatArray<int> count, FlatArray<int> slot, FlatArray<double> geo,
+                               FlatArray<FMMIndexRange> sources, const FMMInteractionExclusions & exclusions)
+  {
+    if (first.Size() != target.Size() || count.Size() != target.Size() ||
+        geo.Size() != 5*slot.Size() || sources.Size() != slot.Size())
+      throw Exception("FMMDeviceL2P::AddM2P: invalid exclusion inputs");
+    Array<int> kept_targets, kept_first, kept_count, kept_slots;
+    Array<double> kept_geo;
+    for (size_t e = 0; e < target.Size(); e++)
+      {
+        if (target[e] < 0 || size_t(target[e]) >= impl->size || first[e] < 0 || count[e] < 1 ||
+            size_t(first[e])+count[e] > slot.Size())
+          throw Exception("FMMDeviceL2P::AddM2P: invalid exclusion entry");
+        size_t begin = kept_slots.Size();
+        for (size_t k = size_t(first[e]); k < size_t(first[e])+count[e]; k++)
+          {
+            auto disposition = exclusions.Classify (sources[k], {target[e],target[e]+1});
+            if (disposition == FMMInteraction::Mixed)
+              throw Exception("FMMDeviceL2P::AddM2P: split mixed source intervals before planning");
+            if (disposition == FMMInteraction::Excluded) continue;
+            kept_slots.Append (slot[k]);
+            for (size_t j = 0; j < 5; j++)
+              kept_geo.Append (geo[5*k+j]);
+          }
+        if (kept_slots.Size() != begin)
+          {
+            if (kept_geo.Size() > size_t(INT_MAX))
+              throw Exception("FMMDeviceL2P::AddM2P: too many filtered pairs");
+            kept_targets.Append (target[e]);
+            kept_first.Append (int(begin));
+            kept_count.Append (int(kept_slots.Size()-begin));
+          }
+      }
+    if (kept_targets.Size())
+      AddM2P (tree, pool, scale, kept_targets, kept_first, kept_count, kept_slots, kept_geo);
+  }
+
   FMMInteractionExclusions :: FMMInteractionExclusions (FlatArray<FMMExcludedPair> excluded)
     : pairs(excluded.begin(), excluded.end())
   {
@@ -1844,6 +1882,8 @@ namespace ngsfmm
 
   FMMInteraction FMMInteractionExclusions :: Classify (FMMIndexRange sources, FMMIndexRange targets) const
   {
+    if (sources.begin < 0 || sources.end <= sources.begin || targets.begin < 0 || targets.end <= targets.begin)
+      throw Exception("FMM interaction exclusion: invalid candidate interval");
     bool mixed = false;
     for (const auto & pair : pairs)
       {
@@ -2222,6 +2262,33 @@ namespace ngsfmm
                     std::vector<double>(phi.begin(), phi.end()), std::vector<int>(flip.begin(), flip.end()),
                     std::vector<int>(src_idx.begin(), src_idx.end()), std::vector<int>(tgt_idx.begin(), tgt_idx.end()) };
     impl->passes.back().groups.push_back (std::move(g));
+  }
+
+  void FMMDevicePlan :: AddGroup (FMMTranslation variant, std::variant<double,std::complex<double>> kappa,
+                                  double source_rtyp, double target_rtyp, int os, int ot, double len, double theta,
+                                  const FMMDeviceTree & src, int src_pool, const FMMDeviceTree & tgt, int tgt_pool,
+                                  FlatArray<double> phi, FlatArray<int> flip, FlatArray<int> src_idx, FlatArray<int> tgt_idx,
+                                  FlatArray<FMMExcludedPair> intervals, const FMMInteractionExclusions & exclusions)
+  {
+    size_t lanes = phi.Size();
+    if (variant != FMMTranslation::SR || intervals.Size() != lanes || flip.Size() != lanes ||
+        src_idx.Size() != lanes || tgt_idx.Size() != lanes)
+      throw Exception("FMMDevicePlan::AddGroup: invalid exclusion lanes");
+    Array<double> kept_phi;
+    Array<int> kept_flip, kept_src, kept_tgt;
+    for (size_t i = 0; i < lanes; i++)
+      {
+        auto disposition = exclusions.Classify (intervals[i].sources, intervals[i].targets);
+        if (disposition == FMMInteraction::Mixed)
+          throw Exception("FMMDevicePlan::AddGroup: split mixed translation intervals before planning");
+        if (disposition == FMMInteraction::Excluded) continue;
+        kept_phi.Append (phi[i]);
+        kept_flip.Append (flip[i]);
+        kept_src.Append (src_idx[i]);
+        kept_tgt.Append (tgt_idx[i]);
+      }
+    AddGroup (variant, kappa, source_rtyp, target_rtyp, os, ot, len, theta, src, src_pool, tgt, tgt_pool,
+              kept_phi, kept_flip, kept_src, kept_tgt);
   }
 
   void FMMDevicePlan :: Run ()

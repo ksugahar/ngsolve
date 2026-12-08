@@ -50,6 +50,23 @@ namespace ngsfmm
       return { device->NewBuffer (n*EntryBytes (is_complex, fp64)), fp64, is_complex };
     }
 
+    RealBuffer ComplexBuffer (const std::shared_ptr<ngs_gpu::Device> & device, size_t n, bool fp64,
+                              std::shared_ptr<ngs_gpu::Buffer> buffer)
+    {
+      if (!buffer)
+        return NewRealBuffer (device, n, fp64, true);
+      if (buffer->Size() != n*EntryBytes (true, fp64))
+        throw Exception("FMM device: invalid complex buffer size");
+      return { std::move(buffer), fp64, true };
+    }
+
+    RealBuffer LeafBuffer (const std::shared_ptr<ngs_gpu::Buffer> & buffer, size_t n, bool fp64)
+    {
+      if (!buffer || buffer->Size() != n*RealBytes(fp64))
+        throw Exception("FMM device: invalid geometry buffer");
+      return { buffer, fp64, false };
+    }
+
     struct SqrtTables
     {
       RealBuffer buffer;
@@ -1519,7 +1536,8 @@ namespace ngsfmm
     LeafKernels k;
     int kind, comps;
     LeafKappa kappa;
-    Array<int> order;             // source j is point order[j]
+    size_t size = 0;
+    Array<int> order;             // populated for host-staged sources
     RealBuffer geo, dir, xyz;
     RealBuffer charge, dipole, dipvec;
     std::vector<Level> levels;
@@ -1539,6 +1557,14 @@ namespace ngsfmm
   FMMDeviceP2M :: FMMDeviceP2M (const FMMDeviceTree & tree, int kind, int comps,
                                 std::variant<double,std::complex<double>> kappa,
                                 FlatArray<int> order, FlatArray<double> geo, FlatArray<double> dir, FlatArray<double> xyz)
+    : FMMDeviceP2M(tree, kind, comps, kappa, order, geo, dir, xyz, {}, {}, {})
+  { }
+
+  FMMDeviceP2M :: FMMDeviceP2M (const FMMDeviceTree & tree, int kind, int comps,
+                                std::variant<double,std::complex<double>> kappa,
+                                FlatArray<int> order, FlatArray<double> geo, FlatArray<double> dir, FlatArray<double> xyz,
+                                std::shared_ptr<ngs_gpu::Buffer> charge, std::shared_ptr<ngs_gpu::Buffer> dipole,
+                                std::shared_ptr<ngs_gpu::Buffer> dipvec)
     : impl(std::make_unique<Impl>())
   {
     RegionTimer reg(AllocTimer());
@@ -1553,13 +1579,46 @@ namespace ngsfmm
     im.kappa = kappa;
     im.k = GetLeafKernels (im.device, im.kappa.complex_kappa, im.fp64);
     im.kind = kind; im.comps = comps;
+    im.size = nsrc;
     im.order = order;
     im.geo = UploadReal (im.device, geo, im.fp64);
     im.dir = UploadReal (im.device, (kind & 2) ? dir : FlatArray<double>(), im.fp64);
     im.xyz = UploadHiLo (im.device, xyz, im.fp64);
-    im.charge = NewRealBuffer (im.device, (kind & 1) ? nsrc*comps : 1, im.fp64, true);
-    im.dipole = NewRealBuffer (im.device, (kind & 2) ? nsrc*comps : 1, im.fp64, true);
-    im.dipvec = NewRealBuffer (im.device, (kind & 4) ? 3*nsrc*comps : 1, im.fp64, true);
+    if ((charge && !(kind & 1)) || (dipole && !(kind & 2)) || (dipvec && !(kind & 4)))
+      throw Exception("FMMDeviceP2M: bound buffer for an inactive source kind");
+    im.charge = ComplexBuffer (im.device, (kind & 1) ? nsrc*comps : 1, im.fp64, std::move(charge));
+    im.dipole = ComplexBuffer (im.device, (kind & 2) ? nsrc*comps : 1, im.fp64, std::move(dipole));
+    im.dipvec = ComplexBuffer (im.device, (kind & 4) ? 3*nsrc*comps : 1, im.fp64, std::move(dipvec));
+  }
+
+  FMMDeviceP2M :: FMMDeviceP2M (const FMMDeviceTree & tree, int kind, int comps,
+                                std::variant<double,std::complex<double>> kappa, const FMMDeviceLeafGeometry & geo,
+                                std::shared_ptr<ngs_gpu::Buffer> charge, std::shared_ptr<ngs_gpu::Buffer> dipole,
+                                std::shared_ptr<ngs_gpu::Buffer> dipvec)
+    : impl(std::make_unique<Impl>())
+  {
+    const size_t n = geo.size;
+    if (kind < 1 || kind > 5 || comps < 1 || comps > 65535 || n == 0
+        || n > size_t(INT_MAX)/6 || n > size_t(INT_MAX)/(3*comps))
+      throw Exception("FMMDeviceP2M: invalid resident sources");
+    if (bool(charge) != bool(kind & 1) || bool(dipole) != bool(kind & 2) || bool(dipvec) != bool(kind & 4))
+      throw Exception("FMMDeviceP2M: resident buffers must match the source kind");
+
+    std::lock_guard<std::mutex> lock(fmm_device_mutex);
+    auto & im = *impl;
+    im.device = tree.impl->device;
+    im.fp64 = tree.impl->fp64;
+    im.kappa = kappa;
+    im.kind = kind;
+    im.comps = comps;
+    im.size = n;
+    im.geo = LeafBuffer (geo.polar, 5*n, im.fp64);
+    im.xyz = LeafBuffer (geo.cartesian, 6*n, im.fp64);
+    im.dir = (kind & 2) ? LeafBuffer (geo.direction, 3*n, im.fp64) : NewRealBuffer (im.device, 1, im.fp64, false);
+    im.charge = ComplexBuffer (im.device, (kind & 1) ? n*comps : 1, im.fp64, std::move(charge));
+    im.dipole = ComplexBuffer (im.device, (kind & 2) ? n*comps : 1, im.fp64, std::move(dipole));
+    im.dipvec = ComplexBuffer (im.device, (kind & 4) ? 3*n*comps : 1, im.fp64, std::move(dipvec));
+    im.k = GetLeafKernels (im.device, im.kappa.complex_kappa, im.fp64);
   }
 
   FMMDeviceP2M :: ~FMMDeviceP2M () = default;
@@ -1573,7 +1632,7 @@ namespace ngsfmm
     size_t leaves = first.Size();
     if (tree.impl->device != im.device || tree.impl->fp64 != im.fp64 || slot.Size() != leaves)
       throw Exception("FMMDeviceP2M::AddLevel: invalid level");
-    CheckLevel (p, im.comps, leaves, first, count, slot, im.order.Size(), "FMMDeviceP2M::AddLevel");
+    CheckLevel (p, im.comps, leaves, first, count, slot, im.size, "FMMDeviceP2M::AddLevel");
     im.levels.push_back ({ p.buffer, p.order, int(leaves), RealArg (scale, im.fp64), im.kappa.Arg (im.kappa.kappa/scale, im.fp64),
                            im.kappa.Arg (im.kappa.kappa*scale, im.fp64), UploadBuffer (im.device, first),
                            UploadBuffer (im.device, count), UploadBuffer (im.device, slot) });
@@ -1594,7 +1653,9 @@ namespace ngsfmm
     RegionTimer reg(UploadTimer());
     std::lock_guard<std::mutex> lock(fmm_device_mutex);
     auto & im = *impl;
-    size_t comps = im.comps, n = im.order.Size()*comps;
+    if (im.order.Size() != im.size)
+      throw Exception("FMMDeviceP2M::Upload: the plan uses resident geometry");
+    size_t comps = im.comps, n = im.size*comps;
     // w values per source and component, in the tree's real type
     auto fill = [&] (FlatArray<Complex> values, const RealBuffer & buf, size_t w)
     {
@@ -1642,7 +1703,8 @@ namespace ngsfmm
     LeafKernels k;
     int comps, mode, outs;        // outs: the entries per target and component (FMMDeviceTargets)
     LeafKappa kappa;
-    Array<int> order;             // target j is point order[j]
+    size_t size = 0;
+    Array<int> order;             // populated for host-staged targets
     RealBuffer geo, xyz;
     RealBuffer out;
     std::vector<Level> l2p, m2p;
@@ -1680,6 +1742,13 @@ namespace ngsfmm
   FMMDeviceL2P :: FMMDeviceL2P (const FMMDeviceTree & tree, int comps, int mode,
                                 std::variant<double,std::complex<double>> kappa,
                                 FlatArray<int> order, FlatArray<double> geo, FlatArray<double> xyz)
+    : FMMDeviceL2P(tree, comps, mode, kappa, order, geo, xyz, {})
+  { }
+
+  FMMDeviceL2P :: FMMDeviceL2P (const FMMDeviceTree & tree, int comps, int mode,
+                                std::variant<double,std::complex<double>> kappa,
+                                FlatArray<int> order, FlatArray<double> geo, FlatArray<double> xyz,
+                                std::shared_ptr<ngs_gpu::Buffer> out)
     : impl(std::make_unique<Impl>())
   {
     RegionTimer reg(AllocTimer());
@@ -1694,10 +1763,36 @@ namespace ngsfmm
     im.kappa = kappa;
     im.k = GetLeafKernels (im.device, im.kappa.complex_kappa, im.fp64);
     im.comps = comps; im.mode = mode; im.outs = int(outs);
+    im.size = ntg;
     im.order = order;
     im.geo = UploadReal (im.device, geo, im.fp64);
     im.xyz = UploadHiLo (im.device, xyz, im.fp64);
-    im.out = NewRealBuffer (im.device, ntg*comps*outs, im.fp64, true);
+    im.out = ComplexBuffer (im.device, ntg*comps*outs, im.fp64, std::move(out));
+  }
+
+  FMMDeviceL2P :: FMMDeviceL2P (const FMMDeviceTree & tree, int comps, int mode,
+                                std::variant<double,std::complex<double>> kappa, const FMMDeviceLeafGeometry & geo,
+                                std::shared_ptr<ngs_gpu::Buffer> out)
+    : impl(std::make_unique<Impl>())
+  {
+    const size_t n = geo.size, outs = FMMDeviceTargetOuts(mode);
+    if (comps < 1 || comps > 65535 || outs == 0 || n == 0
+        || n > size_t(INT_MAX)/6 || n > size_t(INT_MAX)/(comps*outs) || !out)
+      throw Exception("FMMDeviceL2P: invalid resident targets");
+
+    std::lock_guard<std::mutex> lock(fmm_device_mutex);
+    auto & im = *impl;
+    im.device = tree.impl->device;
+    im.fp64 = tree.impl->fp64;
+    im.kappa = kappa;
+    im.comps = comps;
+    im.mode = mode;
+    im.outs = int(outs);
+    im.size = n;
+    im.geo = LeafBuffer (geo.polar, 5*n, im.fp64);
+    im.xyz = LeafBuffer (geo.cartesian, 6*n, im.fp64);
+    im.out = ComplexBuffer (im.device, n*comps*outs, im.fp64, std::move(out));
+    im.k = GetLeafKernels (im.device, im.kappa.complex_kappa, im.fp64);
   }
 
   FMMDeviceL2P :: ~FMMDeviceL2P () = default;
@@ -1710,7 +1805,7 @@ namespace ngsfmm
     auto & p = tree.impl->Get (pool);
     if (tree.impl->device != im.device || tree.impl->fp64 != im.fp64 || slot.Size() != first.Size())
       throw Exception("FMMDeviceL2P::AddLevel: invalid level");
-    CheckLevel (p, im.comps, first.Size(), first, count, slot, im.order.Size(), "FMMDeviceL2P::AddLevel");
+    CheckLevel (p, im.comps, first.Size(), first, count, slot, im.size, "FMMDeviceL2P::AddLevel");
     // the local expansion's Scale() is 1/scale
     im.l2p.push_back ({ p.buffer, p.order, int(first.Size()), RealArg (scale, im.fp64),
                         im.kappa.Arg (im.kappa.kappa/scale, im.fp64), im.kappa.Arg (im.kappa.kappa*scale, im.fp64), {},
@@ -1727,7 +1822,7 @@ namespace ngsfmm
         || geo.Size() != 5*slot.Size() || geo.Size() > size_t(INT_MAX))
       throw Exception("FMMDeviceL2P::AddM2P: invalid pairs");
     for (int j : target)
-      if (j < 0 || size_t(j) >= im.order.Size())
+      if (j < 0 || size_t(j) >= im.size)
         throw Exception("FMMDeviceL2P::AddM2P: a target is out of range");
     CheckLevel (p, im.comps, target.Size(), first, count, slot, slot.Size(), "FMMDeviceL2P::AddM2P");
     im.m2p.push_back ({ p.buffer, p.order, int(target.Size()), RealArg (scale, im.fp64),
@@ -1742,7 +1837,7 @@ namespace ngsfmm
     std::lock_guard<std::mutex> lock(fmm_device_mutex);
     auto & im = *impl;
     auto & src = *p2m.impl;
-    size_t entries = target.Size(), nsrc = src.order.Size(), nranges = ranges.Size()/2;
+    size_t entries = target.Size(), nsrc = src.size, nranges = ranges.Size()/2;
     if (src.device != im.device || src.fp64 != im.fp64 || src.comps != im.comps || src.kappa.kappa != im.kappa.kappa
         || src.kappa.complex_kappa != im.kappa.complex_kappa || entries == 0 || entries > size_t(INT_MAX)
         || list.Size() != entries || lcount.Size() != entries || ranges.Size() % 2 || ranges.Size() > size_t(INT_MAX))
@@ -1753,10 +1848,10 @@ namespace ngsfmm
     for (size_t r = 0; r < nranges; r++)
       if (ranges[2*r] < 0 || ranges[2*r+1] < 1 || size_t(ranges[2*r])+ranges[2*r+1] > nsrc)
         throw Exception("FMMDeviceL2P::AddP2P: a range exceeds the sources");
-    std::vector<char> owner (im.order.Size(), 0);
+    std::vector<char> owner (im.size, 0);
     for (size_t e = 0; e < entries; e++)
       {
-        if (target[e] < 0 || size_t(target[e]) >= im.order.Size() || list[e] < 0 || lcount[e] < 1
+        if (target[e] < 0 || size_t(target[e]) >= im.size || list[e] < 0 || lcount[e] < 1
             || size_t(list[e])+lcount[e] > nranges)
           throw Exception("FMMDeviceL2P::AddP2P: an entry exceeds the targets or the ranges");
         if (owner[target[e]]++)
@@ -1774,19 +1869,21 @@ namespace ngsfmm
     RegionTimer reg(DownloadTimer());
     std::lock_guard<std::mutex> lock(fmm_device_mutex);
     auto & im = *impl;
+    if (im.order.Size() != im.size)
+      throw Exception("FMMDeviceL2P::Download: the plan uses resident geometry");
     size_t n = size_t(im.comps)*im.outs;
     if (targets.comps != im.comps || targets.mode != im.mode || targets.values.Size() != targets.pts.Size()*n)
       throw Exception("FMMDeviceL2P::Download: the targets do not match the plan");
     auto copy = [&] (const auto * src)
     {
-      for (size_t j = 0; j < im.order.Size(); j++)
+      for (size_t j = 0; j < im.size; j++)
         for (size_t c = 0; c < n; c++)
           targets.values[size_t(im.order[j])*n+c] = src[j*n+c];
     };
     if (im.fp64)
-      ReadBuffer<Complex> (im.out, im.order.Size()*n, copy);
+      ReadBuffer<Complex> (im.out, im.size*n, copy);
     else
-      ReadBuffer<Complex32> (im.out, im.order.Size()*n, copy);
+      ReadBuffer<Complex32> (im.out, im.size*n, copy);
   }
 
   struct FMMDevicePlan::Impl
@@ -1947,9 +2044,8 @@ namespace ngsfmm
         ready.l2p->impl->Enqueue (queue);
     }
 
-    static std::shared_ptr<ngs_gpu::Program> RecordReady (const Ready & ready)
+    static std::shared_ptr<ngs_gpu::Program> RecordReady (const Ready & ready, const std::shared_ptr<ngs_gpu::Queue> & queue)
     {
-      auto queue = ready.device->DefaultQueue();
       // process-wide until EndRecording: any transfer throws, other threads' launches on this queue are captured
       queue->BeginRecording();
       try
@@ -1983,6 +2079,13 @@ namespace ngsfmm
     RegionTimer rexec(ExecuteTimer());
     impl->program->Run();                  // Queue::Replay on the recording queue
     impl->program->GetQueue()->Finish();
+  }
+
+  void FMMDeviceProgram :: Enqueue ()
+  {
+    std::lock_guard<std::mutex> lock(fmm_device_mutex);
+    if (impl->program && impl->program->Size() != 0)
+      impl->program->Run();
   }
 
   FMMDevicePlan :: FMMDevicePlan () : impl(std::make_unique<Impl>()) { }
@@ -2051,16 +2154,25 @@ namespace ngsfmm
 
   std::shared_ptr<FMMDeviceProgram> FMMDevicePlan :: Record (FMMDeviceProgram * share)
   {
+    return Record (std::shared_ptr<ngs_gpu::Queue>(), share);
+  }
+
+  std::shared_ptr<FMMDeviceProgram> FMMDevicePlan :: Record (const std::shared_ptr<ngs_gpu::Queue> & queue,
+                                                            FMMDeviceProgram * share)
+  {
     std::lock_guard<std::mutex> lock(fmm_device_mutex);
     auto prog = std::make_shared<FMMDeviceProgram>();
     auto ready = impl->Prepare(false);      // every allocation and upload before the recording starts
     if (!ready.device) return prog;
+    auto recording_queue = queue ? queue : ready.device->DefaultQueue();
 
     // one workspace for this program and share, sized for both; if share's is not exactly that, a new one is
     // reserved and share is re-recorded against it, which frees the old one
     FMMDeviceProgram::Impl * other = (share && share->impl->program) ? share->impl.get() : nullptr;
     if (other && (other->ready.device != ready.device || other->ready.fp64 != ready.fp64))
       throw Exception("FMMDevicePlan::Record: the shared program runs on another device or in another real type");
+    if (other && other->program->GetQueue() != recording_queue)
+      throw Exception("FMMDevicePlan::Record: the shared program runs on another queue");
     TransformNeeds target = ready.needs;
     if (other) target.Max (other->ready.needs);
     std::shared_ptr<TransformWorkspace> ws;
@@ -2082,11 +2194,11 @@ namespace ngsfmm
         auto rd = other->ready;             // the same prepared units, the new workspace
         rd.workspace = ws;
         rd.workspace_needs = target;
-        auto program = Impl::RecordReady (rd);
+        auto program = Impl::RecordReady (rd, recording_queue);
         other->program = program;
         other->ready = std::move(rd);
       }
-    prog->impl->program = Impl::RecordReady (ready);
+    prog->impl->program = Impl::RecordReady (ready, recording_queue);
     prog->impl->ready = std::move(ready);
     return prog;
   }

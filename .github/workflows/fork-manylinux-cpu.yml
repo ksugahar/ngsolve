@@ -56,17 +56,6 @@ jobs:
               find /opt/intel/oneapi -type f \( -iname "*redist*" -o -iname "*license*" -o -iname "*notice*" \) \
                 -print > /src/evidence/intel-license-inventory.txt
             fi
-            python=/opt/python/cp312-cp312/bin/python
-            test "$("$python" --version)" = "Python 3.12.16"
-            cd /tmp
-            curl -fsSLO https://www.python.org/ftp/python/3.12.16/Python-3.12.16.tar.xz
-            echo "b5796915dc45ff745cfb4e990a7e7c93d6f546328a102ce31448d69ebc37575c  Python-3.12.16.tar.xz" | sha256sum -c
-            tar -xf Python-3.12.16.tar.xz
-            cd Python-3.12.16
-            CC=gcc CXX=g++ ./configure --enable-shared --without-ensurepip > /src/evidence/python-configure.log 2>&1
-            make -j "$(nproc)" libpython3.12.so > /src/evidence/python-build.log 2>&1
-            export MANYLINUX_PYTHON_EMBED_LIBRARY="$PWD/libpython3.12.so"
-            cd /src
             bash tools/build_manylinux_cpu.sh external_dependencies/netgen . /tmp/job /src/evidence "$(nproc)" "$COMPILER"
           '
       - name: Upload evidence

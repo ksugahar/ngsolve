@@ -1831,6 +1831,57 @@ namespace ngsfmm
                         UploadBuffer (im.device, slot), UploadReal (im.device, geo, im.fp64) });
   }
 
+  FMMInteractionExclusions :: FMMInteractionExclusions (FlatArray<FMMExcludedPair> excluded)
+    : pairs(excluded.begin(), excluded.end())
+  {
+    for (const auto & pair : pairs)
+      if (pair.sources.begin < 0 || pair.sources.end <= pair.sources.begin ||
+          pair.targets.begin < 0 || pair.targets.end <= pair.targets.begin)
+        throw Exception("FMM interaction exclusion: invalid index interval");
+    std::stable_sort (pairs.begin(), pairs.end(), [](const auto & a, const auto & b)
+      { return a.sources.begin < b.sources.begin; });
+  }
+
+  FMMInteraction FMMInteractionExclusions :: Classify (FMMIndexRange sources, FMMIndexRange targets) const
+  {
+    bool mixed = false;
+    for (const auto & pair : pairs)
+      {
+        if (pair.sources.begin >= sources.end) break;
+        if (pair.sources.end <= sources.begin || pair.targets.end <= targets.begin ||
+            pair.targets.begin >= targets.end)
+          continue;
+        if (pair.sources.begin <= sources.begin && pair.sources.end >= sources.end &&
+            pair.targets.begin <= targets.begin && pair.targets.end >= targets.end)
+          return FMMInteraction::Excluded;
+        mixed = true;
+      }
+    return mixed ? FMMInteraction::Mixed : FMMInteraction::Admitted;
+  }
+
+  void FMMInteractionExclusions :: AppendAdmittedSources (int target, FMMIndexRange sources,
+                                                         Array<int> & ranges) const
+  {
+    auto append = [&](int first, int end)
+    {
+      if (first < end)
+        {
+          ranges.Append (first);
+          ranges.Append (end-first);
+        }
+    };
+    int first = sources.begin;
+    for (const auto & pair : pairs)
+      {
+        if (pair.sources.begin >= sources.end || first >= sources.end) break;
+        if (pair.sources.end <= first || target < pair.targets.begin || target >= pair.targets.end)
+          continue;
+        append (first, pair.sources.begin);
+        first = pair.sources.end;
+      }
+    append (first, sources.end);
+  }
+
   void FMMDeviceL2P :: AddP2P (const FMMDeviceP2M & p2m, FlatArray<int> target, FlatArray<int> list, FlatArray<int> lcount,
                                FlatArray<int> ranges)
   {
@@ -1862,6 +1913,41 @@ namespace ngsfmm
     im.p2p.push_back ({ int(entries), src.kind, branch, src.kappa.Arg (src.kappa.kappa, im.fp64),
                         UploadBuffer (im.device, target), UploadBuffer (im.device, list), UploadBuffer (im.device, lcount),
                         UploadBuffer (im.device, ranges), src.xyz, src.dir, src.charge, src.dipole, src.dipvec });
+  }
+
+  void FMMDeviceL2P :: AddP2P (const FMMDeviceP2M & p2m, FlatArray<int> target, FlatArray<int> list,
+                               FlatArray<int> lcount, FlatArray<int> ranges,
+                               const FMMInteractionExclusions & exclusions)
+  {
+    size_t nranges = ranges.Size()/2;
+    if (list.Size() != target.Size() || lcount.Size() != target.Size() || ranges.Size() % 2)
+      throw Exception("FMMDeviceL2P::AddP2P: invalid exclusion inputs");
+    Array<int> filtered_targets, filtered_list, filtered_counts, filtered_ranges;
+    for (size_t e = 0; e < target.Size(); e++)
+      {
+        if (target[e] < 0 || size_t(target[e]) >= impl->size || list[e] < 0 || lcount[e] < 1 ||
+            size_t(list[e])+lcount[e] > nranges)
+          throw Exception("FMMDeviceL2P::AddP2P: invalid exclusion entry");
+        size_t start = filtered_ranges.Size()/2;
+        for (size_t r = size_t(list[e]); r < size_t(list[e])+lcount[e]; r++)
+          {
+            int first = ranges[2*r], count = ranges[2*r+1];
+            if (first < 0 || count < 1 || size_t(first)+count > p2m.impl->size)
+              throw Exception("FMMDeviceL2P::AddP2P: a range exceeds the sources");
+            exclusions.AppendAdmittedSources (target[e], {first,first+count}, filtered_ranges);
+          }
+        size_t end = filtered_ranges.Size()/2;
+        if (end > size_t(INT_MAX)/2)
+          throw Exception("FMMDeviceL2P::AddP2P: too many filtered ranges");
+        if (end > start)
+          {
+            filtered_targets.Append (target[e]);
+            filtered_list.Append (int(start));
+            filtered_counts.Append (int(end-start));
+          }
+      }
+    if (filtered_targets.Size())
+      AddP2P (p2m, filtered_targets, filtered_list, filtered_counts, filtered_ranges);
   }
 
   void FMMDeviceL2P :: Download (const FMMDeviceTargets & targets)

@@ -94,6 +94,30 @@ namespace ngsfmm
     std::unique_ptr<Impl> impl;
   };
 
+  // Half-open leaf-order index intervals. The caller uses Classify before adding M2L and M2P pairs,
+  // splitting a mixed pair before assigning it to a translation. Direct ranges use the same exclusions.
+  struct FMMIndexRange
+  {
+    int begin, end;
+  };
+
+  struct FMMExcludedPair
+  {
+    FMMIndexRange sources, targets;
+  };
+
+  enum class FMMInteraction { Admitted, Excluded, Mixed };
+
+  class NGS_DLL_HEADER FMMInteractionExclusions
+  {
+    std::vector<FMMExcludedPair> pairs;
+
+  public:
+    explicit FMMInteractionExclusions (FlatArray<FMMExcludedPair> pairs);
+    FMMInteraction Classify (FMMIndexRange sources, FMMIndexRange targets) const;
+    void AppendAdmittedSources (int target, FMMIndexRange sources, Array<int> & ranges) const;
+  };
+
   // the L2P and M2P at the targets on the device (l2p_gpu_kernel.h): the local expansions of the target leaves and
   // the far singular expansions up to max_order, the values and gradients per target and component
   class NGS_DLL_HEADER FMMDeviceL2P
@@ -123,6 +147,8 @@ namespace ngsfmm
     // (Lame; L2POnDevice leaves the gradients from dipoles to the host's EvaluateDeriv)
     void AddP2P (const FMMDeviceP2M & p2m, FlatArray<int> target, FlatArray<int> list, FlatArray<int> lcount,
                  FlatArray<int> ranges);
+    void AddP2P (const FMMDeviceP2M & p2m, FlatArray<int> target, FlatArray<int> list, FlatArray<int> lcount,
+                 FlatArray<int> ranges, const FMMInteractionExclusions & exclusions);
     // per matvec: the values into targets.values (point order)
     void Download (const FMMDeviceTargets & targets);
     std::unique_ptr<Impl> impl;

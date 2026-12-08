@@ -19,6 +19,12 @@
 #include <variant>
 #include <vector>
 
+namespace ngs_gpu
+{
+  class Buffer;
+  class Queue;
+}
+
 namespace ngsfmm
 {
   // the values must match the variant tests in shiftz_gpu_kernel.h
@@ -50,6 +56,14 @@ namespace ngsfmm
     std::unique_ptr<Impl> impl;
   };
 
+  // Geometry in leaf order and in the tree's real precision. Polar geometry is five reals per point,
+  // Cartesian coordinates are (x_hi,y_hi,z_hi,x_lo,y_lo,z_lo). Dipole directions are three reals per source.
+  struct FMMDeviceLeafGeometry
+  {
+    size_t size;
+    std::shared_ptr<ngs_gpu::Buffer> polar, cartesian, direction;
+  };
+
   // the P2M of singular leaves on the device (p2m_gpu_kernel.h): the FMMDeviceSources kinds into the tree's expansions
   class NGS_DLL_HEADER FMMDeviceP2M
   {
@@ -60,6 +74,15 @@ namespace ngsfmm
     // its PolarGeometry relative to its leaf center, dir[3j..3j+2] its dipole direction and xyz[3j..3j+2] its position
     FMMDeviceP2M (const FMMDeviceTree & tree, int kind, int comps, std::variant<double,std::complex<double>> kappa,
                   FlatArray<int> order, FlatArray<double> geo, FlatArray<double> dir, FlatArray<double> xyz);
+    // Bind tree-ordered complex charge, dipole and dipole-vector storage in the tree's precision.
+    // Omit entries for source kinds that are not enabled. Buffers must belong to the tree's device.
+    FMMDeviceP2M (const FMMDeviceTree & tree, int kind, int comps, std::variant<double,std::complex<double>> kappa,
+                  FlatArray<int> order, FlatArray<double> geo, FlatArray<double> dir, FlatArray<double> xyz,
+                  std::shared_ptr<ngs_gpu::Buffer> charge, std::shared_ptr<ngs_gpu::Buffer> dipole,
+                  std::shared_ptr<ngs_gpu::Buffer> dipvec);
+    FMMDeviceP2M (const FMMDeviceTree & tree, int kind, int comps, std::variant<double,std::complex<double>> kappa,
+                  const FMMDeviceLeafGeometry & geo, std::shared_ptr<ngs_gpu::Buffer> charge,
+                  std::shared_ptr<ngs_gpu::Buffer> dipole, std::shared_ptr<ngs_gpu::Buffer> dipvec);
     ~FMMDeviceP2M ();
     // leaf k of the pool: the sources [first[k], first[k]+count[k]) into slot[k]; scale = the leaves' Scale()
     void AddLevel (const FMMDeviceTree & tree, int pool, double scale, FlatArray<int> first, FlatArray<int> count,
@@ -81,6 +104,12 @@ namespace ngsfmm
     // order, geo, xyz of the targets as FMMDeviceP2M; mode as FMMDeviceTargets
     FMMDeviceL2P (const FMMDeviceTree & tree, int comps, int mode, std::variant<double,std::complex<double>> kappa,
                   FlatArray<int> order, FlatArray<double> geo, FlatArray<double> xyz);
+    // Bind tree-ordered complex results in the tree's precision on the same device.
+    FMMDeviceL2P (const FMMDeviceTree & tree, int comps, int mode, std::variant<double,std::complex<double>> kappa,
+                  FlatArray<int> order, FlatArray<double> geo, FlatArray<double> xyz,
+                  std::shared_ptr<ngs_gpu::Buffer> out);
+    FMMDeviceL2P (const FMMDeviceTree & tree, int comps, int mode, std::variant<double,std::complex<double>> kappa,
+                  const FMMDeviceLeafGeometry & geo, std::shared_ptr<ngs_gpu::Buffer> out);
     ~FMMDeviceL2P ();
     // leaf k of the regular pool: the targets [first[k], first[k]+count[k]) of slot[k]; scale = 1/Scale() of the leaves
     void AddLevel (const FMMDeviceTree & tree, int pool, double scale, FlatArray<int> first, FlatArray<int> count,
@@ -108,6 +137,8 @@ namespace ngsfmm
     ~FMMDeviceProgram ();
     // replays the recorded launches on their queue and waits for it
     void Replay ();
+    // Submits on the recording queue. Keep the program and its buffers alive until the queue has finished.
+    void Enqueue ();
     std::unique_ptr<Impl> impl;
   };
 
@@ -137,6 +168,9 @@ namespace ngsfmm
     // as Run, but records the launches without running them; one workspace with share (a program replayed
     // alongside), sized for both: share is re-recorded if its own is not that size
     std::shared_ptr<FMMDeviceProgram> Record (FMMDeviceProgram * share = nullptr);
+    // The queue must belong to the plan's device. Programs sharing workspace must use the same queue.
+    std::shared_ptr<FMMDeviceProgram> Record (const std::shared_ptr<ngs_gpu::Queue> & queue,
+                                              FMMDeviceProgram * share = nullptr);
   private:
     std::unique_ptr<Impl> impl;
   };

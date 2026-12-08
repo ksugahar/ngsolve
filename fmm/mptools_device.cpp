@@ -1623,6 +1623,8 @@ namespace ngsfmm
 
   FMMDeviceP2M :: ~FMMDeviceP2M () = default;
 
+  FlatArray<int> FMMDeviceP2M :: PointOrder () const { return impl->order; }
+
   void FMMDeviceP2M :: AddLevel (const FMMDeviceTree & tree, int pool, double scale,
                                  FlatArray<int> first, FlatArray<int> count, FlatArray<int> slot)
   {
@@ -1796,6 +1798,8 @@ namespace ngsfmm
   }
 
   FMMDeviceL2P :: ~FMMDeviceL2P () = default;
+
+  FlatArray<int> FMMDeviceL2P :: PointOrder () const { return impl->order; }
 
   void FMMDeviceL2P :: AddLevel (const FMMDeviceTree & tree, int pool, double scale,
                                  FlatArray<int> first, FlatArray<int> count, FlatArray<int> slot)

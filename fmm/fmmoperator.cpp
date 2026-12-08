@@ -1,4 +1,6 @@
 #include "fmmoperator.hpp"
+#include "mptools.hpp"
+#include <gpuwrapper.hpp>
 #include <map>
 #include <mutex>
 
@@ -118,6 +120,57 @@ namespace ngsfmm
         cache = MakeFMMDeviceCache();
   }
 
+
+  FMMResidentPlan :: FMMResidentPlan (std::shared_ptr<FMMDeviceCache> cache)
+    : cache(std::move(cache))
+  {
+    if (!this->cache || !this->cache->queue || !this->cache->fast)
+      throw Exception("resident FMM: no complete device plan");
+  }
+
+  FlatArray<int> FMMResidentPlan :: SourceOrder () const { return cache->singular.p2m->PointOrder(); }
+  FlatArray<int> FMMResidentPlan :: TargetOrder () const { return cache->regular.l2p->PointOrder(); }
+
+  void FMMResidentPlan :: Enqueue () const
+  {
+    cache->singular.program->Enqueue();
+    cache->regular.program->Enqueue();
+  }
+
+  template <typename TSCAL>
+  FMMResidentPlan FMM_Operator<TSCAL> :: PrepareResident (std::shared_ptr<ngs_gpu::Queue> queue,
+                                                       std::shared_ptr<ngs_gpu::Buffer> charge,
+                                                       std::shared_ptr<ngs_gpu::Buffer> result) const
+  {
+    if (fmm_params.device == FMM_Device::None || !queue || !charge || !result || charge == result ||
+        kernelshape[0] != 1 || kernelshape[1] != 1 || source->DeviceSourceKind() != 1 ||
+        source->DeviceSourceEntries() != 1 || source->ExpansionComponents() != 1 ||
+        target->DeviceTargetMode() != 1 || target->ExpansionComponents() != 1 ||
+        !xpts.Size() || !ypts.Size() || charge->Size() != xpts.Size()*sizeof(Complex) ||
+        result->Size() != ypts.Size()*sizeof(Complex))
+      throw Exception("resident FMM requires scalar device charge and potential buffers");
+    FMM_Parameters params = fmm_params;
+    auto cache = MakeFMMDeviceCache();
+    cache->queue = std::move(queue);
+    cache->charge = std::move(charge);
+    cache->result = std::move(result);
+    params.device_cache = cache;
+    FMMDeviceSources sources{1,1,1,xpts,xnv,{},{},{}};
+    FMMDeviceTargets targets{1,1,ypts,{}};
+    params.device_sources = &sources;
+    params.device_targets = &targets;
+    auto singmp = source->CreateMultipoleExpansion(cx, rx, params);
+    ParallelFor (xpts.Size(), [&](size_t i)
+      {
+        TSCAL zero = 0;
+        source->AddSource(*singmp, xpts[i], xnv[i], FlatVector<TSCAL>(1,&zero));
+      });
+    singmp->CalcMPDeferred();
+    auto regmp = target->CreateLocalExpansion(cy, ry, params);
+    ParallelFor (ypts.Size(), [&](size_t i) { regmp->AddTarget(ypts[i]); });
+    regmp->CalcMP(singmp);
+    return FMMResidentPlan(std::move(cache));
+  }
 
   template <typename TSCAL>
   void FMM_Operator<TSCAL> :: Mult(const BaseVector & x, BaseVector & y) const

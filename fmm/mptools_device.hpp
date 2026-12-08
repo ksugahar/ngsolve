@@ -89,6 +89,7 @@ namespace ngsfmm
                    FlatArray<int> slot);
     // per matvec: the source values (in point order) to the device
     void Upload (const FMMDeviceSources & sources);
+    FlatArray<int> PointOrder () const;
     // the sources [first, first+count) of the leaf in slot of pool (AddLevel)
     std::pair<int,int> Sources (int pool, int slot) const;
     std::unique_ptr<Impl> impl;
@@ -154,6 +155,7 @@ namespace ngsfmm
                  FlatArray<int> ranges, const FMMInteractionExclusions & exclusions);
     // per matvec: the values into targets.values (point order)
     void Download (const FMMDeviceTargets & targets);
+    FlatArray<int> PointOrder () const;
     std::unique_ptr<Impl> impl;
   };
 
@@ -229,6 +231,9 @@ namespace ngsfmm
                                              // values and gradients (L2P, M2P and P2P) on the device
     };
     Side singular, regular;
+    // Non-null only while preparing or retaining a resident charge/potential plan.
+    std::shared_ptr<ngs_gpu::Queue> queue;
+    std::shared_ptr<ngs_gpu::Buffer> charge, result;
     const void * singular_owner = nullptr;   // the SingularMLExpansion whose values singular.tree holds
     std::vector<char> host_m2p_levels;       // with regular.l2p: the singular levels whose expansions the host evaluates
     std::vector<char> singular_skipped;      // the singular interior levels this matvec did not download
@@ -556,7 +561,7 @@ namespace ngsfmm
       size_t nsrc = order.Size();
       Array<double> geo(5*nsrc), dir(3*nsrc), xyz(3*nsrc);
       double gkappa = GeometryKappa (ml.Kappa());
-      for (size_t j = 0; j < nsrc; j++)
+      ParallelFor (nsrc, [&](size_t j)
         {
           int i = order[j];
           PolarGeometry (src.pts[i] - leaves[leaf_of[i]]->center, gkappa, &geo[5*j]);
@@ -565,9 +570,10 @@ namespace ngsfmm
               xyz[3*j+k] = src.pts[i](k);
               dir[3*j+k] = -src.nv[i](k);
             }
-        }
-
-      auto p2m = make_shared<FMMDeviceP2M> (tree, src.kind, N, ml.Kappa(), order, geo, dir, xyz);
+        });
+      auto & cache = *ml.fmm_params.device_cache;
+      auto p2m = make_shared<FMMDeviceP2M> (tree, src.kind, N, ml.Kappa(), order, geo, dir, xyz,
+                                            cache.charge, nullptr, nullptr);
       for (auto & lev : levels)
         if (P2MLevel (ml, lev))
           {
@@ -619,12 +625,19 @@ namespace ngsfmm
                     { return lev.nfirst == lev.nodes.size() || P2MLevel (ml, lev); });
                 }
               AddGroups<N> (plan, *tree, levels, groups, lens, thetas);
-              side.program = plan.Record();
+              side.program = plan.Record(cache->queue);
               side.tree = tree;
               side.fingerprint = std::move(fp);
             }
           else
             AssignSlots (*side.tree, levels, side.level_pools);   // the M2L plan maps this tree's expansions
+          if (cache->queue)
+            {
+              if (!side.covered)
+                throw Exception("resident FMM: incomplete device source coverage");
+              cache->singular_owner = &ml;
+              return;
+            }
           // per matvec: the host P2M leaves or the device P2M's source values up, replay A (P2M, zero the interior,
           // M2M), the interior down
           UploadRest<N> (*side.tree, levels, [&] (const Node & node) { return P2MOnDevice (ml, node); });
@@ -841,15 +854,15 @@ namespace ngsfmm
       device_index = -1;
       Array<double> geo(5*ntg), xyz(3*ntg);
       double gkappa = GeometryKappa (ml.singmp->Kappa());
-      for (size_t j = 0; j < ntg; j++)
+      ParallelFor (ntg, [&](size_t j)
         {
           int i = order[j];
           device_index[i] = int(j);
           PolarGeometry (tg.pts[i] - leaves[leaf_of[i]]->center, gkappa, &geo[5*j]);
           for (int k = 0; k < 3; k++)
             xyz[3*j+k] = tg.pts[i](k);
-        }
-      auto l2p = make_shared<FMMDeviceL2P> (tree, N, tg.mode, ml.singmp->Kappa(), order, geo, xyz);
+        });
+      auto l2p = make_shared<FMMDeviceL2P> (tree, N, tg.mode, ml.singmp->Kappa(), order, geo, xyz, cache.result);
       for (auto & lev : levels)
         if (L2PLevel (ml, lev))
           {
@@ -1044,9 +1057,16 @@ namespace ngsfmm
               AssignSlots (*cache->singular.tree, slevels, cache->singular.level_pools);
               DownloadFirst<N> (*cache->singular.tree, slevels, [&] (size_t l) { return !skipped[l]; });
             }
-          side.program = plan.Record (cache->singular.program.get());   // one workspace with A
+          side.program = plan.Record (cache->queue, cache->singular.program.get());   // one workspace with A
           side.tree = tree;
           side.fingerprint = Fingerprint (ml.root, N, std::complex<double>(singmp.Kappa()));
+          if (cache->queue)
+            {
+              if (!side.covered)
+                throw Exception("resident FMM: incomplete device target coverage");
+              cache->fast = true;
+              return;
+            }
           side.program->Replay();
           AfterReplay<N> (ml, *cache, levels);
           cache->fast = side.covered;

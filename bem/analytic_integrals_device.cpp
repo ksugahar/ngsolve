@@ -1,18 +1,16 @@
 #ifdef NGS_PYTHON
 #include <analytic_integrals.hpp>
 #include <gpuwrapper.hpp>
-#include <gpukernel.hpp>
+#include <analytic_integrals_device.hpp>
 #include <python_ngstd.hpp>
 #include <pybind11/numpy.h>
 #include <chrono>
 #include <mutex>
-#include <map>
 #include <climits>
 #include <core/taskmanager.hpp>
 
 namespace ngsbem
 {
-  extern const std::string code_analytic_integrals_gpu;
   using namespace ngs_gpu;
 
   namespace
@@ -97,16 +95,6 @@ namespace ngsbem
           py::gil_scoped_release release;
           // The default queue and its staging buffers are shared with other calls here.
           std::lock_guard guard(polygon_device_mutex);
-          static std::map<shared_ptr<Device>,shared_ptr<Kernel>> kernels;
-          auto & kernel = kernels[device];
-          if (!kernel)
-            {
-              string type = std::is_same_v<T,double> ? "double" : "float";
-              string source = code_analytic_integrals_gpu;
-              for (size_t pos = 0; (pos = source.find("REAL",pos)) != string::npos; pos += type.size())
-                source.replace(pos,4,type);
-              kernel = device->CompileSource(code_gpukernel+source)->GetKernel("laplace_polygon");
-            }
           auto queue = device->DefaultQueue();
           auto start = Clock::now();
           auto v = Upload(*device,vertices);
@@ -117,10 +105,8 @@ namespace ngsbem
           upload = seconds(start);
           upload_bytes = vertices.nbytes()+offsets.nbytes()+polygons.nbytes()+points.nbytes()+normals.nbytes();
           auto y = device->NewBuffer<T>(count*width);
-          unsigned group = backend == "cpu-kernel" ? 1 : std::min<size_t>(128,device->MaxThreadsPerGroup());
           start = Clock::now();
-          queue->Launch(kernel, {unsigned((count+group-1)/group)}, {group},
-                        {v,o,p,x,n,y,unsigned(count),operation});
+          LaunchLaplacePolygonBatch(device,v,o,p,x,n,y,unsigned(count),LaplacePolygonOperation(operation));
           queue->Finish();
           launch = seconds(start);
           start = Clock::now();

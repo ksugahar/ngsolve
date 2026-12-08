@@ -14,7 +14,7 @@ add_library( ngsbem ${NGS_LIB_TYPE}
         ${ngsbem_object_libs}
         potentialtools.cpp python_bem.cpp ngbem.cpp potentialcf.cpp
         integralkernel.cpp mp_coefficient.cpp intrules_SauterSchwab.cpp
-        analytic_integrals.cpp analytic_integrals_device.cpp
+        analytic_integrals.cpp analytic_integrals_device.cpp launch_analytic_integrals.cpp
         ${CMAKE_CURRENT_BINARY_DIR}/analytic_integrals_gpu_code.cpp
         )
 
@@ -27,7 +27,7 @@ install( TARGETS ngsbem ${ngs_install_dir} )
 install( FILES
         potentialtools.hpp mp_coefficient.hpp
         kernels.hpp integralkernel.hpp bem_diffops.hpp diffopwithfactor.hpp
-        intrules_SauterSchwab.hpp analytic_integrals.hpp
+        intrules_SauterSchwab.hpp analytic_integrals.hpp analytic_integrals_device.hpp
         DESTINATION ${NGSOLVE_INSTALL_DIR_INCLUDE}
         COMPONENT ngsolve_devel
        )

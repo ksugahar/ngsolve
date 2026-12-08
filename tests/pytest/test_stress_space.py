@@ -187,7 +187,7 @@ def test_stress_space_mixed3d_conforming(meshmaker, type1, k):
 
 # Solve with a scalar Dirichlet value on a vector component of a product space
 # (the value used to be interpolated with the wrong dimension); same result as dirichlet flags
-def test_solve_component_dirichlet():
+def test_solve_component_dirichlet(require_general_sparse_direct_solver):
     mesh = MakeStructured2DMesh(quads=True, nx=4, ny=2)
     C = lambda s: 1/(2*mu)*(s - lam/(2*mu+2*lam)*Trace(s)*Id(2))
     n = specialcf.normal(2)
@@ -208,7 +208,7 @@ def test_solve_component_dirichlet():
 # Solve with automatic static condensation (Discontinuous stress) and Dirichlet data on the
 # tangential (HCurl) and normal (NormalFacet multiplier) displacement = the uncondensed solve
 @pytest.mark.parametrize("kind", ["trig", "quad", "mixed"])
-def test_solve_hybrid_condensed(kind):
+def test_solve_hybrid_condensed(kind, require_general_sparse_direct_solver):
     mesh = square(kind, 4)
     C = lambda s: 1/(2*mu)*(s - lam/(2*mu+2*lam)*Trace(s)*Id(2))
     n = specialcf.normal(2)

@@ -88,7 +88,7 @@ def test_periodic_set_order():
     assert base_space.GetOrder(NodeId(EDGE, minion_edge)) == 2
 
 
-def test_quasiperiodic():
+def test_quasiperiodic(require_general_sparse_direct_solver):
     k=1.
     Lx=1.
     Ly=2.

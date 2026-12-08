@@ -2,6 +2,7 @@ name: Fork Windows CPU
 on:
   push:
     branches: [radia/r21-cuda]
+    paths-ignore: ['.github/workflows/fork-windows-m0-retest.yml']
   workflow_dispatch:
 permissions:
   contents: read
@@ -36,6 +37,13 @@ jobs:
       - name: Build and test CPU wheels
         shell: pwsh
         run: |
+          # The native JIT launches cmd.exe and uses drive-relative cd.
+          $env:TEMP = Join-Path $env:JOB_ROOT 'tmp'
+          $env:TMP = $env:TEMP
+          New-Item -ItemType Directory -Force $env:TEMP | Out-Null
+          if ((Split-Path $env:TEMP -Qualifier) -ne (Split-Path $pwd.Path -Qualifier)) {
+            throw 'NGSolve JIT requires TEMP on the source drive'
+          }
           $env:PYTHONPATH = "$pwd/.github/ci"
           $env:PYTEST_PLUGINS = 'r20_windows_localheap'
           & external_dependencies/netgen/.github/ci/windows-cpu.cmd -Root "$env:JOB_ROOT" -Evidence "$env:JOB_ROOT/evidence" -Netgen "$pwd/external_dependencies/netgen" -NGSolve "$pwd"

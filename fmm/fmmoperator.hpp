@@ -6,6 +6,8 @@
 #include <variant>
 #include <mutex>
 #include <basematrix.hpp>
+
+namespace ngs_gpu { class Queue; class Buffer; }
 #include <vvector.hpp>
 
 namespace ngsfmm
@@ -16,6 +18,18 @@ namespace ngsfmm
   // the matvec of params.device_sources into params.device_targets by the programs of params.device_cache alone, if it
   // holds a recorded plan that covers everything (see FMMDeviceCache); false: the host trees are needed
   NGS_DLL_HEADER bool FMMDeviceMatvec (const FMM_Parameters & params);
+
+  // The two permutations map device leaf order to original point order.
+  class NGS_DLL_HEADER FMMResidentPlan
+  {
+    std::shared_ptr<FMMDeviceCache> cache;
+  public:
+    explicit FMMResidentPlan (std::shared_ptr<FMMDeviceCache> cache);
+    FlatArray<int> SourceOrder () const;
+    FlatArray<int> TargetOrder () const;
+    // The caller keeps the plan alive until work on the queue completes.
+    void Enqueue () const;
+  };
 
   struct FMMOperatorInfo
   {
@@ -122,6 +136,11 @@ namespace ngsfmm
                  Array<Vec<3>> xpts, Array<Vec<3>> ypts, Array<Vec<3>> xnv, Array<Vec<3>> ynv,
                  const FMM_Parameters & fmm_params);
 
+    // Build and upload structure once. For scalar FP64 charge/potential, the input
+    // and output hold complex values in the returned plan's leaf orders.
+    FMMResidentPlan PrepareResident (std::shared_ptr<ngs_gpu::Queue> queue,
+                                     std::shared_ptr<ngs_gpu::Buffer> charge,
+                                     std::shared_ptr<ngs_gpu::Buffer> result) const;
     void Mult(const BaseVector & x, BaseVector & y) const override;
     void MultTrans(const BaseVector & x, BaseVector & y) const override;
     BaseMatrix::OperatorInfo GetOperatorInfo () const override;

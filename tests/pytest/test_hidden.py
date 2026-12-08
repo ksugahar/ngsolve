@@ -2,7 +2,7 @@ from netgen.geom2d import unit_square
 from ngsolve import *
 
 
-def test_hidden():
+def test_hidden(require_general_sparse_direct_solver):
     mesh = Mesh(unit_square.GenerateMesh(maxh=0.3))
 
     elim_options = [False, True]

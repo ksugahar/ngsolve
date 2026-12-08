@@ -208,11 +208,11 @@ namespace ngsfmm
       return p;
     }
 
-    // one library per device, real type and row bound FUSED_ROWS >= (max(os,ot)+1)^2: in float 18 KiB of group memory up
-    // to order 23, 25 KiB up to 27; in double 30 KiB up to 21
+    // Group adjacent orders to reuse JIT libraries, with smaller shared arrays for low orders.
     auto GetFusedKernels (const std::shared_ptr<ngs_gpu::Device> & device, int max_order, bool fp64)
     {
-      int width = std::min (max_order <= 23 ? 24 : FUSED_M2L_MAX_ORDER+1, FusedMaxOrder (fp64)+1);
+      int bucket = max_order <= 11 ? 12 : max_order <= 15 ? 16 : max_order <= 23 ? 24 : FUSED_M2L_MAX_ORDER+1;
+      int width = std::min (bucket, FusedMaxOrder (fp64)+1);
       std::string defs = "#define FUSED_LANES " + ToString(FUSED_LANES) + "\n#define FUSED_ROWS " + ToString(sqr (width))
         + "\n#define TRANSFORM_TILE " + ToString(TRANSFORM_TILE) + "\n";
       return GetKernels (device, defs + RealSource (device, code_transform_gpu + code_m2l_fused_gpu, fp64),

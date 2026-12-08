@@ -112,3 +112,71 @@ KERNEL(laplace_polygon, GLOBAL_IN(REAL, vertices), GLOBAL_IN(uint, offsets),
   else
     result[pair] = scale*sum;
 }
+
+/* Density is a + b dot (source-base), with base the first polygon vertex.
+   On the face, grad_s |x-s| = (s-projection(x))/|x-s|. Integration by
+   parts gives the constant layer times density(projection(x)) plus the
+   edge integral of distance times the outward conormal dotted with b. */
+KERNEL(laplace_polygon_affine, GLOBAL_IN(REAL, vertices), GLOBAL_IN(uint, offsets),
+       GLOBAL_IN(uint, polygons), GLOBAL_IN(REAL, points), GLOBAL_IN(REAL, density),
+       GLOBAL(REAL, result), VALUE(uint, count), VALUE(int, gradient))
+{
+  uint pair = GLOBAL_ID_X;
+  if (pair >= count) return;
+  uint polygon = polygons[pair];
+  uint start = offsets[polygon], size = offsets[polygon+1]-start;
+  PolygonVec base = ReadPolygonVec(vertices,start);
+  PolygonVec n = (ReadPolygonVec(vertices,start+1)-base).Cross(ReadPolygonVec(vertices,start+2)-base);
+  PolygonVec point = ReadPolygonVec(points,pair);
+  bool reverse = n.Dot(point-base) < 0;
+  n = n*((reverse ? REAL(-1) : REAL(1))/sqrt(n.Dot(n)));
+  PolygonVec slope = {density[4*polygon+1],density[4*polygon+2],density[4*polygon+3]};
+  slope = slope-n*slope.Dot(n);
+  REAL level = density[4*polygon]+slope.Dot(point-base);
+  PolygonVec edge_gradient = {0,0,0}, constant_gradient = {0,0,0};
+  REAL constant_value = 0, edge_value = 0;
+  PolygonVec a = base;
+  for (uint i = 1; i <= size; i++)
+    {
+      uint j = i == size ? 0 : (reverse ? size-i : i);
+      PolygonVec b = ReadPolygonVec(vertices,start+j);
+      PolygonVec edge = b-a;
+      REAL length = sqrt(edge.Dot(edge));
+      PolygonVec tangent = edge*(REAL(1)/length);
+      PolygonVec outward = tangent.Cross(n);
+      PolygonVec delta = point-a;
+      REAL x = delta.Dot(tangent), y = delta.Dot(n), z = delta.Dot(outward);
+      REAL u0 = -x, u1 = length-x;
+      constant_value += PolygonPotential(u1,y,-z,0)-PolygonPotential(u0,y,-z,0);
+      if (gradient && level != 0)
+        {
+          PolygonVec g = PolygonGradient(u1,y,z)-PolygonGradient(u0,y,z);
+          constant_gradient = constant_gradient+tangent*g.x+n*g.y+outward*g.z;
+        }
+
+      REAL factor = slope.Dot(outward);
+      if (factor != 0)
+        {
+          REAL rho2 = y*y+z*z;
+          REAL r0 = sqrt(u0*u0+rho2), r1 = sqrt(u1*u1+rho2);
+          REAL inverse_integral = 0;
+          if (rho2 != 0)
+            inverse_integral = PolygonLog(u1,y,z,r1)-PolygonLog(u0,y,z,r0);
+          if (gradient)
+            edge_gradient = edge_gradient+((n*y+outward*z)*inverse_integral-tangent*(r1-r0))*factor;
+          else
+            edge_value += factor*REAL(0.5)*(u1*r1-u0*r0+rho2*inverse_integral);
+        }
+      a = b;
+    }
+  const REAL scale = REAL(0.079577471545947667884441881686257);
+  if (gradient)
+    {
+      PolygonVec g = (constant_gradient*level+slope*constant_value+edge_gradient)*scale;
+      result[3*pair] = g.x;
+      result[3*pair+1] = g.y;
+      result[3*pair+2] = g.z;
+    }
+  else
+    result[pair] = scale*(level*constant_value+edge_value);
+}

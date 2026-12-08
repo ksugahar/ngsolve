@@ -31,6 +31,30 @@ namespace ngsbem
      const ngs_gpu::TypedBuffer<unsigned> &, const ngs_gpu::TypedBuffer<unsigned> &,
      const ngs_gpu::TypedBuffer<double> &, const ngs_gpu::TypedBuffer<double> &,
      const ngs_gpu::TypedBuffer<double> &, unsigned, LaplacePolygonOperation);
+  // Density holds four scalars per polygon: the value at its first vertex and the XYZ gradient.
+  // Only the component of the gradient tangent to the face contributes.
+  // The caller supplies a queue for the device and orders all work on these buffers.
+  template <typename T>
+  void LaunchLaplaceAffinePolygonBatch (const std::shared_ptr<ngs_gpu::Device> & device,
+                                       ngs_gpu::Queue & queue,
+                                       const ngs_gpu::TypedBuffer<T> & vertices,
+                                       const ngs_gpu::TypedBuffer<unsigned> & offsets,
+                                       const ngs_gpu::TypedBuffer<unsigned> & polygons,
+                                       const ngs_gpu::TypedBuffer<T> & points,
+                                       const ngs_gpu::TypedBuffer<T> & density,
+                                       const ngs_gpu::TypedBuffer<T> & result,
+                                       unsigned count, bool gradient);
+
+  extern template NGS_DLL_HEADER void LaunchLaplaceAffinePolygonBatch<float>
+    (const std::shared_ptr<ngs_gpu::Device> &, ngs_gpu::Queue &, const ngs_gpu::TypedBuffer<float> &,
+     const ngs_gpu::TypedBuffer<unsigned> &, const ngs_gpu::TypedBuffer<unsigned> &,
+     const ngs_gpu::TypedBuffer<float> &, const ngs_gpu::TypedBuffer<float> &,
+     const ngs_gpu::TypedBuffer<float> &, unsigned, bool);
+  extern template NGS_DLL_HEADER void LaunchLaplaceAffinePolygonBatch<double>
+    (const std::shared_ptr<ngs_gpu::Device> &, ngs_gpu::Queue &, const ngs_gpu::TypedBuffer<double> &,
+     const ngs_gpu::TypedBuffer<unsigned> &, const ngs_gpu::TypedBuffer<unsigned> &,
+     const ngs_gpu::TypedBuffer<double> &, const ngs_gpu::TypedBuffer<double> &,
+     const ngs_gpu::TypedBuffer<double> &, unsigned, bool);
 }
 
 #endif

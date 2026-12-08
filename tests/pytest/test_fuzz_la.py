@@ -16,7 +16,9 @@ def run_script(code):
 
 
 @pytest.mark.parametrize("inverse", ["sparsecholesky", "umfpack", "accelerate"])
-def test_inverse_update_after_matrix_died(mesh, inverse):
+def test_inverse_update_after_matrix_died(mesh, inverse, request):
+    if inverse == "umfpack":
+        request.getfixturevalue("require_umfpack")
     fes = H1(mesh, order=2)
     u, v = fes.TnT()
     a = BilinearForm(u*v*dx).Assemble()

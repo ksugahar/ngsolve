@@ -77,6 +77,7 @@ def test_explicit_order_and_errors():
 @pytest.mark.parametrize("k", [1, 2])
 @pytest.mark.parametrize("rt", [False, True])
 @pytest.mark.parametrize("ws", [False, True])
+@pytest.mark.usefixtures("require_umfpack")
 def test_stokes_rates(kind, ns, k, rt, ws):
     if kind == "prism" and k == 2:
         ns = [2, 4]  # already asymptotic

@@ -55,6 +55,7 @@ def tdnns_errors(mesh, k, type1):
 # type1 order 1 (Whitney, piecewise rigid) does not converge with any stress space
 @pytest.mark.parametrize("kind", ["trig", "quad", "mixed"])
 @pytest.mark.parametrize("type1,k", [(True, 2), (True, 3), (False, 1), (False, 2), (False, 3)])
+@pytest.mark.usefixtures("require_umfpack")
 def test_stress_space_rates(kind, type1, k):
     (es1, eu1), (es2, eu2) = [tdnns_errors(square(kind, n), k, type1) for n in (4, 8)]
     assert log(es1/es2)/log(2) > k - 0.3
@@ -108,6 +109,7 @@ def tdnns_errors_3d(mesh, k, type1):
 
 # sigma rate k-1 (type1) / k (default), u rate k / k+1
 @pytest.mark.parametrize("type1,k", [(True, 2), (False, 1), (False, 2)])
+@pytest.mark.usefixtures("require_umfpack")
 def test_stress_space_tet_rates(type1, k):
     (es1, eu1), (es2, eu2) = [tdnns_errors_3d(MakeStructured3DMesh(hexes=False, nx=n, ny=n, nz=n), k, type1)
                               for n in (2, 4)]

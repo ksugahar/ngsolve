@@ -104,6 +104,7 @@ def test_multiplier_flags():
         Discontinuous(H1(mesh, order=2)).CreateMultiplierSpace()
 
 # hybrid mixed Poisson reproduces the conforming mixed solution
+@pytest.mark.usefixtures("require_umfpack")
 def test_hybrid_mixed_poisson():
     mesh = Mesh(unit_square.GenerateMesh(maxh=0.2))
     V = Discontinuous(HDiv(mesh, order=2))

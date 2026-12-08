@@ -11,8 +11,8 @@ name = "ngsolve-radia"
 # dependencies is dynamic: netgen-mesher-radia must be pinned to the *exact* version
 # ngsolve was built/linked against (ABI compatibility), which is only known at
 # build time -- see tests/ngsolve_metadata.py.
-# radia-rNN uses 6.2.2608.post<NN>00 (r20: post2000, r21: post2100).
-version = "6.2.2608.post2001"
+# r21 footing uses the same post release for both fork distributions.
+version = "6.2.2608.post2002"
 dynamic = ["dependencies"]
 description = "NGSolve finite element library"
 authors = [{ name = "The NGSolve team" }]

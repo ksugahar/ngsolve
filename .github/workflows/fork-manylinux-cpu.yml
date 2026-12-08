@@ -1,0 +1,66 @@
+name: Fork manylinux CPU
+on:
+  push:
+    branches: [radia/r21-cuda]
+    paths:
+      - .github/workflows/fork-manylinux-cpu.yml
+      - tools/build_manylinux_cpu.sh
+      - CMakeLists.txt
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  cpu-wheel:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 150
+    strategy:
+      fail-fast: false
+      matrix:
+        compiler: [intel, gcc]
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          fetch-depth: 0
+          submodules: recursive
+          persist-credentials: false
+      - name: Build paired CPU wheels
+        env:
+          COMPILER: ${{ matrix.compiler }}
+        run: |
+          mkdir evidence
+          image=quay.io/pypa/manylinux_2_28_x86_64@sha256:7324e65cc8a0d827f67282300d55e1c23d07aa98ec48f6ceb9445ff05604db5e
+          docker pull "$image"
+          digest=$(docker image inspect "$image" --format '{{index .RepoDigests 0}}')
+          printf '%s\n' "$digest" > evidence/image.txt
+          docker run --rm -v "$PWD:/src" -w /src -e COMPILER "$digest" bash -euo pipefail -c '
+            git config --global --add safe.directory "*"
+            if [[ $COMPILER == intel ]]; then
+              cat > /etc/yum.repos.d/oneapi.repo <<EOF
+          [oneAPI]
+          name=Intel oneAPI
+          baseurl=https://yum.repos.intel.com/oneapi
+          enabled=1
+          gpgcheck=1
+          repo_gpgcheck=1
+          gpgkey=https://yum.repos.intel.com/intel-gpg-keys/GPG-PUB-KEY-INTEL-SW-PRODUCTS.PUB
+          EOF
+              dnf install -y intel-oneapi-compiler-dpcpp-cpp-2026.1
+              set +u
+              source /opt/intel/oneapi/compiler/2026.1/env/vars.sh
+              set -u
+              icpx --version | tee /src/evidence/intel-version.txt
+              rpm -qa "intel-oneapi*" | sort > /src/evidence/intel-packages.txt
+              find /opt/intel/oneapi -type f \( -iname "*redist*" -o -iname "*license*" -o -iname "*notice*" \) \
+                -print > /src/evidence/intel-license-inventory.txt
+            fi
+            bash tools/build_manylinux_cpu.sh external_dependencies/netgen . /tmp/job /src/evidence "$(nproc)" "$COMPILER"
+          '
+      - name: Upload evidence
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: wheel-evidence-${{ matrix.compiler }}
+          path: |
+            evidence/
+            !evidence/unrepaired/
+          if-no-files-found: error

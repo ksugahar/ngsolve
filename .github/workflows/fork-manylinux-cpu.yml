@@ -28,11 +28,13 @@ jobs:
           COMPILER: ${{ matrix.compiler }}
         run: |
           mkdir evidence
-          image=quay.io/pypa/manylinux_2_28_x86_64@sha256:7324e65cc8a0d827f67282300d55e1c23d07aa98ec48f6ceb9445ff05604db5e
+          exec > >(tee evidence/build-step.log) 2>&1
+          image=quay.io/pypa/manylinux_2_28_x86_64:latest
           docker pull "$image"
           digest=$(docker image inspect "$image" --format '{{index .RepoDigests 0}}')
           printf '%s\n' "$digest" > evidence/image.txt
-          docker run --rm -v "$PWD:/src" -w /src -e COMPILER "$digest" bash -euo pipefail -c '
+          image_id=$(docker image inspect "$image" --format "{{.Id}}")
+          docker run --pull=never --rm -v "$PWD:/src" -w /src -e COMPILER "$image_id" bash -euo pipefail -c '
             git config --global --add safe.directory "*"
             if [[ $COMPILER == intel ]]; then
               cat > /etc/yum.repos.d/oneapi.repo <<EOF

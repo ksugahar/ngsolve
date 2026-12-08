@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Build the paired CPython 3.12 CPU wheels inside manylinux_2_28 x86_64.
-# Usage: build_manylinux_cpu.sh NETGEN NGSOLVE WORK OUTPUT [JOBS]
+# Usage: build_manylinux_cpu.sh NETGEN NGSOLVE WORK OUTPUT [JOBS] [intel|gcc]
 set -Eeuo pipefail
 
 netgen=$(realpath "$1")
@@ -8,6 +8,8 @@ ngsolve=$(realpath "$2")
 work=$(realpath -m "$3")
 out=$(realpath -m "$4")
 jobs=${5:-16}
+compiler=${6:-intel}
+case $compiler in intel|gcc) ;; *) exit 2 ;; esac
 test "$(uname -m)" = x86_64
 test -x /opt/python/cp312-cp312/bin/python
 test ! -e "$out/wheelhouse"
@@ -17,36 +19,55 @@ ngs_sha=$(git -C "$ngsolve" rev-parse HEAD)
 test "$(git -C "$ngsolve" rev-parse HEAD:external_dependencies/netgen)" = "$ng_sha"
 printf 'netgen=%s\nngsolve=%s\n' "$ng_sha" "$ngs_sha" > "$out/sources.txt"
 
-export CMAKE_BUILD_PARALLEL_LEVEL=$jobs CMAKE_GENERATOR=Ninja NETGEN_ARCH=avx2
+export CMAKE_BUILD_PARALLEL_LEVEL=$jobs CMAKE_GENERATOR=Ninja
+unset NETGEN_ARCH
 export OMP_NUM_THREADS=1 MKL_NUM_THREADS=1 OPENBLAS_NUM_THREADS=1
 export MKL_INTERFACE_LAYER=LP64 MKL_THREADING_LAYER=SEQUENTIAL
 export PYTHONDONTWRITEBYTECODE=1
+# Preserve the baseline ABI and strip job paths in both SDKs.
+export CFLAGS="-march=x86-64 -ffile-prefix-map=$netgen=. -ffile-prefix-map=$ngsolve=. -ffile-prefix-map=$work=."
+export CXXFLAGS="$CFLAGS"
+jit=()
+if [[ $compiler == intel ]]; then
+    export CC=icx CXX=icpx
+    export CFLAGS="$CFLAGS -fp-model=precise -static-intel"
+    export CXXFLAGS="$CXXFLAGS -fp-model=precise -static-intel"
+    # GNU ld traces every archive and each extracted member with two -t options.
+    export LDFLAGS="-Wl,-t,-t"
+    jit=(-Ccmake.define.NGSOLVE_WHEEL_GNU_JIT=ON)
+else
+    export CC=gcc CXX=g++
+fi
+"$CC" --version > "$out/compiler.txt"
+
 /opt/python/cp312-cp312/bin/python -m venv "$work/venv"
 py=$work/venv/bin/python
 export PATH="$work/venv/bin:$PATH" CMAKE_PREFIX_PATH="$work/venv"
+export LD_LIBRARY_PATH="$work/venv/lib${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}"
 "$py" -m pip install build==1.6.1 auditwheel==6.8.2 patchelf==0.19.3.0 \
     scikit-build-core==1.1.2 pybind11-stubgen==3.0.0 cmake==3.31.10 ninja==1.13.2 \
-    numpy==2.5.5 netgen-occt-devel==8.0.1 mkl==2026.2.1 mkl-devel==2026.2.1
+    numpy==2.5.5 netgen-occt-devel==8.0.1 mkl==2026.2.2 mkl-devel==2026.2.2
 "$py" -m pip freeze > "$out/build-freeze.txt"
 inc=$("$py" -c 'import sysconfig; print(sysconfig.get_path("include"))')
 common=(-Ccmake.define.Python3_EXECUTABLE="$py" -Ccmake.define.Python3_INCLUDE_DIR="$inc"
-        -Ccmake.define.CMAKE_MAKE_PROGRAM="$work/venv/bin/ninja" -Ccmake.define.USE_CCACHE=OFF)
+        -Ccmake.define.CMAKE_MAKE_PROGRAM="$work/venv/bin/ninja" -Ccmake.define.USE_CCACHE=OFF
+        -Ccmake.define.USE_NATIVE_ARCH=OFF)
 repair=(--plat manylinux_2_28_x86_64 --exclude 'libTK*' --exclude 'libngcore.so*' --exclude 'libnglib.so*')
-"$py" -m build --wheel --no-isolation --outdir "$out/unrepaired" \
-    -Cbuild-dir="$work/netgen" "${common[@]}" -Ccmake.define.USE_GUI=OFF -Ccmake.define.USE_MPI=OFF "$netgen"
+"$py" -m build --wheel --no-isolation -Cbuild.verbose=true --outdir "$out/unrepaired" \
+    -Cbuild-dir="$work/netgen" "${common[@]}" -Ccmake.define.USE_GUI=OFF -Ccmake.define.USE_MPI=OFF "$netgen" 2>&1 | tee "$out/netgen-build.log"
 "$py" -m auditwheel repair "${repair[@]}" -w "$out/wheelhouse" "$out"/unrepaired/netgen_mesher_radia-*.whl
 "$py" -m pip install --no-deps "$out"/wheelhouse/netgen_mesher_radia-*.whl
 
 netgen_cmake=$("$py" -c 'from netgen.config import get_cmake_dir; print(get_cmake_dir())')
 mkl_rt=$(find "$work/venv/lib" -maxdepth 1 -name 'libmkl_rt.so.*' -type f -print -quit)
 test -f "$mkl_rt"
-export NGSOLVE_BLAS_REQUIREMENT='mkl>=2026,<2027'
-"$py" -m build --wheel --no-isolation --outdir "$out/unrepaired" \
+export NGSOLVE_BLAS_REQUIREMENT='mkl==2026.2.2'
+"$py" -m build --wheel --no-isolation -Cbuild.verbose=true --outdir "$out/unrepaired" \
     -Cbuild-dir="$work/ngsolve" "${common[@]}" -Ccmake.define.USE_SUPERBUILD=OFF \
-    -Ccmake.define.USE_CUDA=OFF -Ccmake.define.USE_UMFPACK=OFF -Ccmake.define.BUILD_STUB_FILES=OFF \
+    "${jit[@]}" -Ccmake.define.USE_CUDA=OFF -Ccmake.define.USE_UMFPACK=OFF -Ccmake.define.BUILD_STUB_FILES=OFF \
     -Ccmake.define.Netgen_DIR="$netgen_cmake" -Ccmake.define.USE_MKL=ON \
     -Ccmake.define.MKL_ROOT="$work/venv" -Ccmake.define.MKL_LINK=sdl \
-    -Ccmake.define.LAPACK_LIBRARIES="$mkl_rt" "$ngsolve"
+    -Ccmake.define.LAPACK_LIBRARIES="$mkl_rt" "$ngsolve" 2>&1 | tee "$out/ngsolve-build.log"
 grep -F "$mkl_rt" "$work/ngsolve/CMakeCache.txt" > "$out/mkl-link.txt"
 "$py" -m auditwheel repair "${repair[@]}" --exclude 'libmkl_*' --exclude 'libiomp5.so' \
     -w "$out/wheelhouse" "$out"/unrepaired/ngsolve_radia-*.whl

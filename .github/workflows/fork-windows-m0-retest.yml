@@ -1,0 +1,92 @@
+name: Fork Windows M0 wheel retest
+on:
+  push:
+    branches: [radia/r21-cuda]
+    paths: ['.github/workflows/fork-windows-m0-retest.yml']
+permissions:
+  actions: read
+  contents: read
+jobs:
+  wheel-retest:
+    runs-on: windows-2022
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          ref: c7e9ab355100708ae9060acc3c1616e7d00292e8
+          fetch-depth: 0
+          submodules: recursive
+          persist-credentials: false
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065b
+        with:
+          python-version: '3.12'
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          github-token: ${{ github.token }}
+          run-id: 47968923709
+          name: windows-cpu-evidence
+          path: m0-wheels
+      - name: Retest exact wheels with same-drive JIT temp
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $PSNativeCommandUseErrorActionPreference = $true
+          $base = $pwd.Path
+          $scratch = Join-Path $env:RUNNER_TEMP 'm0-wheel-retest'
+          $receipt = Join-Path $base 'm0-retest-evidence'
+          New-Item -ItemType Directory -Force $scratch,$receipt | Out-Null
+          $env:TEMP = Join-Path $scratch 'tmp'
+          $env:TMP = $env:TEMP
+          New-Item -ItemType Directory -Force $env:TEMP | Out-Null
+          if ((Split-Path $env:TEMP -Qualifier) -ne (Split-Path $base -Qualifier)) { throw 'JIT temp and checkout volumes differ' }
+          Write-Host "Runner image version $env:ImageVersion"
+          $vswhere = Join-Path ${env:ProgramFiles(x86)} 'Microsoft Visual Studio/Installer/vswhere.exe'
+          $vs = & $vswhere -latest -products '*' -version '[17.0,18.0)' -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 -property installationPath
+          if (!$vs) { throw 'Visual Studio 2022 C++ toolchain not found' }
+          $dev = cmd /d /c ('call "{0}" -arch=amd64 -host_arch=amd64 -vcvars_ver=14.44 >nul && set' -f (Join-Path $vs 'Common7/Tools/VsDevCmd.bat'))
+          foreach ($line in $dev) {
+            if ($line -match '^([^=]+)=(.*)$' -and $Matches[1] -notin 'TEMP','TMP') {
+              Set-Item "Env:$($Matches[1])" $Matches[2]
+            }
+          }
+          Write-Host "MSVC tools $env:VCToolsVersion"
+          if ($env:VCToolsVersion -notlike '14.44.*') { throw 'MSVC 14.44 required' }
+          $netgen = Get-Item 'm0-wheels/netgen_mesher_radia-6.2.2608.post2002-cp312-cp312-win_amd64.whl'
+          $ngsolve = Get-Item 'm0-wheels/ngsolve_radia-6.2.2608.post2002-cp312-cp312-win_amd64.whl'
+          if ((Get-FileHash $netgen).Hash -ne 'F233583D612B9306883E3B10C75C2A32DFC2A32CC54E916CF9CD1BEB3D7D9969') { throw 'Netgen wheel hash mismatch' }
+          if ((Get-FileHash $ngsolve).Hash -ne 'A01A203ABA452F75E60F5C2F042804151C7DB4A8B4DD7495514835979D44E8D3') { throw 'NGSolve wheel hash mismatch' }
+          Get-FileHash $netgen,$ngsolve | ConvertTo-Json | Set-Content "$receipt/wheel-hashes.json"
+          $ngsolveSource = git rev-parse HEAD
+          $netgenSource = git -C external_dependencies/netgen rev-parse HEAD
+          if ($ngsolveSource -ne (Get-Content 'm0-wheels/ngsolve-sha.txt') -or $netgenSource -ne (Get-Content 'm0-wheels/netgen-sha.txt')) { throw 'Source receipt mismatch' }
+          $ngsolveSource | Set-Content "$receipt/ngsolve-sha.txt"
+          $netgenSource | Set-Content "$receipt/netgen-sha.txt"
+          $venv = Join-Path $scratch 'venv'
+          python -m venv $venv
+          $env:Path = "$venv/Scripts;$venv/Library/bin;$env:Path"
+          $env:PYTHONDONTWRITEBYTECODE = '1'
+          $env:PYTHONNOUSERSITE = '1'
+          python -m pip install --only-binary=:all: $netgen.FullName $ngsolve.FullName pytest==9.2.0 pytest-check==3.2.0 numpy==2.5.5 scipy==1.18.1
+          python -m pip check
+          Push-Location "$base/external_dependencies/netgen/tests/pytest"
+          try {
+            python -m pytest -q -p no:cacheprovider "--junitxml=$receipt/netgen-pytest.xml"
+          } finally {
+            Pop-Location
+          }
+          $env:PYTHONPATH = "$base/.github/ci"
+          $env:PYTEST_PLUGINS = 'r20_windows_localheap'
+          Push-Location "$base/tests/pytest"
+          try {
+            python -m pytest -q -p no:cacheprovider "--junitxml=$receipt/jit-pytest.xml" test_cf_multiplications.py::test_code_gen
+            python -m pytest -q --runslow -p no:cacheprovider "--junitxml=$receipt/ngsolve-pytest.xml"
+          } finally {
+            Pop-Location
+          }
+      - name: Upload evidence
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: windows-m0-retest-evidence
+          path: m0-retest-evidence/
+          if-no-files-found: error

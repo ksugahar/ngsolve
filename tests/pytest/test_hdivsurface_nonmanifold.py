@@ -54,6 +54,7 @@ def MixedPoisson(mesh, order, condense=False):
 
 
 @pytest.mark.parametrize("nsheets", [2, 3, 4])
+@pytest.mark.usefixtures("require_umfpack")
 def test_mixed_poisson(nsheets):
     mesh, _ = SheetMesh(nsheets, angles=[0, math.pi/2] if nsheets == 2 else None)
     erru, errs = MixedPoisson(mesh, 2)
@@ -62,6 +63,7 @@ def test_mixed_poisson(nsheets):
     assert errs < 0.01
 
 
+@pytest.mark.usefixtures("require_umfpack")
 def test_mixed_poisson_condense():
     mesh, _ = SheetMesh(3)
     assert MixedPoisson(mesh, 2) == pytest.approx(MixedPoisson(mesh, 2, condense=True), rel=1e-8)

@@ -219,6 +219,7 @@ def mixed_poisson(mesh, k, f, RT=True):
 
 
 @pytest.mark.parametrize("k", [0, 1, 2])
+@pytest.mark.usefixtures("require_umfpack")
 def test_mixed_poisson_convergence(k):
     uex = sin(pi*x)
     f = pi**2*sin(pi*x)
@@ -232,6 +233,7 @@ def test_mixed_poisson_convergence(k):
 
 
 @pytest.mark.parametrize("k", [0, 1, 2])
+@pytest.mark.usefixtures("require_umfpack")
 def test_mixed_poisson_exact(k):
     # f in P_k: sigma_h = sigma exactly (sigma_h - sigma is constant with mean 0),
     # u_h = L2 projection of u onto L2(order=k)
@@ -264,6 +266,7 @@ def test_div_onto_l2(k):
 
 
 @pytest.mark.parametrize("k", [1, 2])
+@pytest.mark.usefixtures("require_umfpack")
 def test_normalfacet_hybrid_poisson(k):
     # primal hybrid method: u in L2, lam = normal flux in NormalFacetFESpace
     uex = sin(pi*x)

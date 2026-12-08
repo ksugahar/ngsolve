@@ -38,7 +38,8 @@ USE_CCACHE = "ON"
 USE_NATIVE_ARCH = "OFF"
 BUILD_FOR_CONDA = "ON"
 USE_OCC = "ON"
-USE_UMFPACK = "ON"
+# Lab wheel builds may explicitly enable SuiteSparse.
+USE_UMFPACK = "OFF"
 BUILD_UMFPACK = "ON"
 BUILD_STUB_FILES = "ON"
 

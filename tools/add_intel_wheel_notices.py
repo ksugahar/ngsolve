@@ -31,6 +31,25 @@ for project, _ in projects:
 compiler = (args.evidence / "intel-version.txt").read_text(encoding="utf-8").splitlines()[0]
 reviewed = {"libimf.a", "libirc.a"}
 license_url = "https://www.intel.com/content/www/us/en/content-details/777700/intel-end-user-license-agreement-for-developer-tools-august-2024.html"
+def record_fields(payload):
+    digest = base64.urlsafe_b64encode(hashlib.sha256(payload).digest()).rstrip(b"=").decode()
+    return "sha256=" + digest, str(len(payload))
+
+
+def verify_record(archive, record):
+    files = {member.filename for member in archive.infolist() if not member.is_dir()}
+    rows = csv.reader(io.StringIO(archive.read(record).decode("utf-8"), newline=""))
+    for name, digest, size in rows:
+        if name not in files:
+            raise ValueError(f"Unexpected or duplicate RECORD entry: {name}")
+        files.remove(name)
+        expected = ("", "") if name == record else record_fields(archive.read(name))
+        if (digest, size) != expected:
+            raise ValueError(f"RECORD hash or size mismatch: {name}")
+    if files:
+        raise ValueError(f"Files missing from RECORD: {sorted(files)}")
+
+
 receipts = {}
 for project, pattern in projects:
     extracted = set(archives[project])
@@ -56,11 +75,13 @@ for project, pattern in projects:
         def write_recorded(member, payload):
             new.writestr(member, payload)
             name = member if isinstance(member, str) else member.filename
-            digest = base64.urlsafe_b64encode(hashlib.sha256(payload).digest()).rstrip(b"=").decode()
-            record_writer.writerow((name, "sha256=" + digest, len(payload)))
+            record_writer.writerow((name, *record_fields(payload)))
 
         for member in old.infolist():
             if member.filename == record:
+                continue
+            if member.is_dir():
+                new.writestr(member, b"")
                 continue
             payload = old.read(member)
             if member.filename == f"{dist_info}/METADATA":
@@ -79,6 +100,7 @@ for project, pattern in projects:
         for member in set(before.namelist()) - {record, f"{dist_info}/METADATA"}:
             assert before.read(member) == after.read(member), member
         assert after.read(notice_name) == notice
+        verify_record(after, record)
     with wheel.open("rb") as f:
         original_hash = hashlib.file_digest(f, "sha256").hexdigest()
     with out.open("rb") as f:

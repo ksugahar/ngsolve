@@ -71,6 +71,11 @@ export NGSOLVE_BLAS_REQUIREMENT='mkl==2026.2.2'
 grep -F "$mkl_rt" "$work/ngsolve/CMakeCache.txt" > "$out/mkl-link.txt"
 "$py" -m auditwheel repair "${repair[@]}" --exclude 'libmkl_*' --exclude 'libiomp5.so' \
     -w "$out/wheelhouse" "$out"/unrepaired/ngsolve_radia-*.whl
+if [[ $compiler == intel ]]; then
+    "$py" "$ngsolve/tools/add_intel_wheel_notices.py" "$out" "$work/notice-wheels"
+    mv "$work"/notice-wheels/*.whl "$out/wheelhouse/"
+    mv "$work/notice-wheels/NOTICE-REPACK.json" "$out/"
+fi
 for wheel in "$out"/wheelhouse/*.whl; do
     printf '\n== %s ==\n' "$(basename "$wheel")"
     "$py" -m auditwheel show "$wheel"

@@ -22,7 +22,16 @@ def pytest_collection_modifyitems(config, items):
 
 @pytest.fixture
 def require_umfpack():
+    _skip_without_umfpack("NGSolve was built without UMFPACK")
+
+
+@pytest.fixture
+def require_general_sparse_direct_solver():
+    _skip_without_umfpack("no general sparse direct solver in this wheel")
+
+
+def _skip_without_umfpack(reason):
     from ngsolve.config import USE_UMFPACK
 
     if not USE_UMFPACK:
-        pytest.skip("NGSolve was built without UMFPACK")
+        pytest.skip(reason)

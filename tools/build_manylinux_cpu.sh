@@ -49,7 +49,12 @@ export LD_LIBRARY_PATH="$work/venv/lib${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}"
     numpy==2.5.5 netgen-occt-devel==8.0.1 mkl==2026.2.2 mkl-devel==2026.2.2
 "$py" -m pip freeze > "$out/build-freeze.txt"
 inc=$("$py" -c 'import sysconfig; print(sysconfig.get_path("include"))')
-common=(-Ccmake.define.Python3_EXECUTABLE="$py" -Ccmake.define.Python3_INCLUDE_DIR="$inc"
+embed=()
+if [[ -n ${MANYLINUX_PYTHON_EMBED_LIBRARY:-} ]]; then
+    test -f "$MANYLINUX_PYTHON_EMBED_LIBRARY"
+    embed=(-Ccmake.define.Python3_LIBRARY="$MANYLINUX_PYTHON_EMBED_LIBRARY")
+fi
+common=("${embed[@]}" -Ccmake.define.Python3_EXECUTABLE="$py" -Ccmake.define.Python3_INCLUDE_DIR="$inc"
         -Ccmake.define.CMAKE_MAKE_PROGRAM="$work/venv/bin/ninja" -Ccmake.define.USE_CCACHE=OFF
         -Ccmake.define.USE_NATIVE_ARCH=OFF)
 repair=(--plat manylinux_2_28_x86_64 --exclude 'libTK*' --exclude 'libngcore.so*' --exclude 'libnglib.so*')
@@ -74,5 +79,9 @@ grep -F "$mkl_rt" "$work/ngsolve/CMakeCache.txt" > "$out/mkl-link.txt"
 for wheel in "$out"/wheelhouse/*.whl; do
     printf '\n== %s ==\n' "$(basename "$wheel")"
     "$py" -m auditwheel show "$wheel"
+    if "$py" -m zipfile -l "$wheel" | grep -E '(^|/|[[:space:]])libpython[^/]*[.]so'; then
+        echo "The wheel unexpectedly includes libpython" >&2
+        exit 1
+    fi
 done > "$out/auditwheel-show.txt" 2>&1
 (cd "$out/wheelhouse"; sha256sum *.whl) > "$out/wheels.sha256"

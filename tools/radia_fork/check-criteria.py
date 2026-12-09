@@ -1,4 +1,4 @@
-"""Apply the r20 numeric criteria to a completed device probe and trace."""
+"""Apply the fork numeric criteria to a completed device probe and trace."""
 import json
 from pathlib import Path
 import sys

@@ -14,6 +14,8 @@ jobs:
     steps:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
         with:
+          # Keep the checkout at the qualified source when repairing workflow orchestration.
+          ref: 5505464d645ea6a48931f9d61af464072377ac0d
           fetch-depth: 0
           submodules: recursive
           persist-credentials: false
@@ -23,7 +25,7 @@ jobs:
         run: |
           mkdir evidence
           exec > >(tee evidence/build-step.log) 2>&1
-          image=quay.io/pypa/manylinux_2_28_x86_64:latest
+          image=quay.io/pypa/manylinux_2_28_x86_64@sha256:7b5703aadd717d6713068e4b088f2112377b303ca887904d560361a1d1e753ad
           docker pull "$image"
           digest=$(docker image inspect "$image" --format '{{index .RepoDigests 0}}')
           printf '%s\n' "$digest" > evidence/image.txt

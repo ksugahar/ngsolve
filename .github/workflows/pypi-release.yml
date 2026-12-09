@@ -1,9 +1,9 @@
-name: Publish approved CPU wheels to PyPIroved r21 CPU wheels to PyPI
+name: Publish approved CPU wheels to PyPI
 
 'on':
   push:
     tags:
-      - 'pypi-6.2.2608.post2002-cpu-r21'
+      - 'pypi-6.2.2608.post2003-cpu-r22'
 
 permissions:
   contents: read
@@ -20,16 +20,16 @@ jobs:
         shell: bash
         env:
           GH_TOKEN: ${{ github.token }}
-          WIN_SHA256: ${{ vars.RADIA_R21_WIN_SHA256 }}
-          LINUX_SHA256: ${{ vars.RADIA_R21_MANYLINUX_SHA256 }}
+          WIN_SHA256: ${{ vars.RADIA_R22_WIN_SHA256 }}
+          LINUX_SHA256: ${{ vars.RADIA_R22_MANYLINUX_SHA256 }}
         run: |
           set -euo pipefail
-          staging_tag='pypi-assets-6.2.2608.post2002-cpu-r21'
-          win='ngsolve_radia-6.2.2608.post2002-cp312-cp312-win_amd64.whl'
+          staging_tag='pypi-assets-6.2.2608.post2003-cpu-r22'
+          win='ngsolve_radia-6.2.2608.post2003-cp312-cp312-win_amd64.whl'
           [[ "$WIN_SHA256" =~ ^[a-f0-9]{64}$ && "$LINUX_SHA256" =~ ^[a-f0-9]{64}$ ]]
           mapfile -t assets < <(gh release view "$staging_tag" --repo "$GITHUB_REPOSITORY" --json assets --jq '.assets[].name' | sort)
           [[ ${#assets[@]} -eq 2 ]]
-          linux_pattern='^ngsolve_radia-6\.2\.2608\.post2002-cp312-cp312-manylinux_2_[0-9]+_x86_64(\.manylinux_2_[0-9]+_x86_64)*\.whl$'
+          linux_pattern='^ngsolve_radia-6\.2\.2608\.post2003-cp312-cp312-manylinux_2_[0-9]+_x86_64(\.manylinux_2_[0-9]+_x86_64)*\.whl$'
           linux=''
           for name in "${assets[@]}"; do
             if [[ "$name" == "$win" ]]; then continue; fi

@@ -1,4 +1,4 @@
-name: Publish approved r21 CPU wheels to PyPI
+name: Publish approved CPU wheels to PyPIroved r21 CPU wheels to PyPI
 
 'on':
   push:

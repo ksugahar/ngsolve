@@ -42,7 +42,7 @@ jobs:
             throw 'NGSolve JIT requires TEMP on the source drive'
           }
           $env:PYTHONPATH = "$pwd/.github/ci"
-          $env:PYTEST_PLUGINS = 'r20_windows_localheap'
+          $env:PYTEST_PLUGINS = 'windows_localheap'
           & external_dependencies/netgen/.github/ci/windows-cpu.cmd -Root "$env:JOB_ROOT" -Evidence "$env:JOB_ROOT/evidence" -Netgen "$pwd/external_dependencies/netgen" -NGSolve "$pwd"
       - name: Upload evidence
         if: always()

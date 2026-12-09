@@ -75,7 +75,7 @@ jobs:
             Pop-Location
           }
           $env:PYTHONPATH = "$base/.github/ci"
-          $env:PYTEST_PLUGINS = 'r20_windows_localheap'
+          $env:PYTEST_PLUGINS = 'windows_localheap'
           Push-Location "$base/tests/pytest"
           try {
             python -m pytest -q -p no:cacheprovider "--junitxml=$receipt/jit-pytest.xml" test_cf_multiplications.py::test_code_gen

@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Build the paired CPython 3.12 CPU wheels inside manylinux_2_28 x86_64.
-# Usage: build_manylinux_cpu.sh NETGEN NGSOLVE WORK OUTPUT [JOBS] [intel|gcc]
+# Usage: build_manylinux_cpu.sh NETGEN NGSOLVE WORK OUTPUT [JOBS] [intel]
 set -Eeuo pipefail
 
 netgen=$(realpath "$1")
@@ -9,7 +9,10 @@ work=$(realpath -m "$3")
 out=$(realpath -m "$4")
 jobs=${5:-16}
 compiler=${6:-intel}
-case $compiler in intel|gcc) ;; *) exit 2 ;; esac
+if [[ $compiler != intel ]]; then
+    printf 'Unsupported compiler: %s (expected intel)\n' "$compiler" >&2
+    exit 2
+fi
 test "$(uname -m)" = x86_64
 test -x /opt/python/cp312-cp312/bin/python
 test ! -e "$out/wheelhouse"
@@ -35,8 +38,6 @@ if [[ $compiler == intel ]]; then
     # GNU ld traces every archive and each extracted member with two -t options.
     export LDFLAGS="-Wl,-t,-t"
     jit=(-Ccmake.define.NGSOLVE_WHEEL_GNU_JIT=ON)
-else
-    export CC=gcc CXX=g++
 fi
 "$CC" --version > "$out/compiler.txt"
 

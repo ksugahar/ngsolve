@@ -1,8 +1,5 @@
 name: Fork Windows CPU
 on:
-  push:
-    branches: [radia/r21-cuda]
-    paths-ignore: ['.github/workflows/fork-windows-m0-retest.yml']
   workflow_dispatch:
 permissions:
   contents: read
@@ -33,7 +30,7 @@ jobs:
       - name: Set job paths
         shell: pwsh
         run: |
-          "JOB_ROOT=$env:RUNNER_TEMP/r21-$env:GITHUB_RUN_ID-$env:GITHUB_RUN_ATTEMPT" >> $env:GITHUB_ENV
+          "JOB_ROOT=$env:RUNNER_TEMP/fork-$env:GITHUB_RUN_ID-$env:GITHUB_RUN_ATTEMPT" >> $env:GITHUB_ENV
       - name: Build and test CPU wheels
         shell: pwsh
         run: |

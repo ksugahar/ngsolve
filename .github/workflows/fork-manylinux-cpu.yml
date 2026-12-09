@@ -1,11 +1,5 @@
 name: Fork manylinux CPU
 on:
-  push:
-    branches: [radia/r21-cuda]
-    paths:
-      - .github/workflows/fork-manylinux-cpu.yml
-      - tools/build_manylinux_cpu.sh
-      - CMakeLists.txt
   workflow_dispatch:
 permissions:
   contents: read

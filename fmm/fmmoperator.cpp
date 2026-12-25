@@ -172,7 +172,7 @@ namespace ngsfmm
       });
     singmp->CalcMPDeferred();
     auto regmp = target->CreateLocalExpansion(cy, ry, params);
-    ParallelFor (ypts.Size(), [&](size_t i) { regmp->AddTarget(ypts[i]); });
+    ParallelFor (ypts.Size(), [&](size_t i) { regmp->AddTarget(ypts[i], i); });
     regmp->CalcMP(singmp);
     return FMMResidentPlan(std::move(cache));
   }

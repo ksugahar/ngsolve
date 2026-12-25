@@ -47,7 +47,7 @@ export PATH="$work/venv/bin:$PATH" CMAKE_PREFIX_PATH="$work/venv"
 export LD_LIBRARY_PATH="$work/venv/lib${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}"
 "$py" -m pip install build==1.6.1 auditwheel==6.8.2 patchelf==0.19.3.0 \
     scikit-build-core==1.1.2 pybind11-stubgen==3.0.0 cmake==3.31.10 ninja==1.13.2 \
-    numpy==2.5.5 netgen-occt-devel==8.0.1 mkl==2026.2.2 mkl-devel==2026.2.2
+    numpy==2.5.5 netgen-occt-devel==8.0.1.2 mkl==2026.2.2 mkl-devel==2026.2.2
 "$py" -m pip freeze > "$out/build-freeze.txt"
 inc=$("$py" -c 'import sysconfig; print(sysconfig.get_path("include"))')
 common=(-Ccmake.define.Python3_EXECUTABLE="$py" -Ccmake.define.Python3_INCLUDE_DIR="$inc"

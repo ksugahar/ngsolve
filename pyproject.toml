@@ -15,6 +15,7 @@ dynamic = ["dependencies"]
 description = "NGSolve finite element library"
 authors = [{ name = "The NGSolve team" }]
 license = "LGPL-2.1-only"
+license-files = ["LICENSE", "licenses/*"]
 requires-python = ">=3.12"
 
 [project.optional-dependencies]

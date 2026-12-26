@@ -137,6 +137,9 @@ namespace ngsbem
             if (op < 0) throw py::value_error("operation must be sl, grad_sl or dl");
             if (device != "gpu" && device != "cpu-kernel" && device != "reference")
               throw py::value_error("device must be gpu, cpu-kernel or reference");
+            if (vertices.is_none() || offsets.is_none() || polygons.is_none() ||
+                points.is_none() || normals.is_none())
+              throw py::type_error("polygon batch arrays cannot be None");
             auto numpy = py::module_::import_("numpy");
             auto asarray = numpy.attr("asarray");
             auto indices = [&](py::handle value) {

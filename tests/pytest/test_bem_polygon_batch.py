@@ -47,3 +47,20 @@ def test_laplace_polygon_batch(polygon_batch, device):
     assert timing["download_bytes"] == result.nbytes
     if polygon_batch[-1] == "dl":
         np.testing.assert_array_equal(result[2:5], reference[2:5])
+
+
+def test_polygon_binding_conversions_and_result_ownership():
+    vertices = [[0., 0., 0.], [1., 0., 0.], [0., 1., 0.]]
+    points = np.asfortranarray([[.2, .2, 1.], [.3, .3, 2.]])
+    normals = np.empty((0, 3))
+    result, _ = LaplacePolygonBatch(vertices, [0, 3], [0, 0], points,
+                                    normals, "sl", "reference")
+    expected = result.copy()
+    points[:] = 0
+    vertices.clear()
+    del points, vertices, normals
+    np.testing.assert_array_equal(result, expected)
+    assert result.dtype == np.float64 and result.flags.writeable
+    with pytest.raises(TypeError):
+        LaplacePolygonBatch(None, [0, 3], [0], [[.2, .2, 1.]],
+                            np.empty((0, 3)), "sl", "reference")

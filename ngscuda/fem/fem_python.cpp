@@ -25,9 +25,9 @@ public:
         Input array;
         if (!py::isinstance(value, py::module_::import_("numpy").attr("ndarray")) ||
             !py::try_cast(value, array, false))
-            throw py::value_error(std::string(name) + " must be a C-contiguous array of the exact dtype");
+            throw py::value_error((std::string(name) + " must be a C-contiguous array of the exact dtype").c_str());
         if (expected < 0 || array.size() != static_cast<size_t>(expected))
-            throw py::value_error(std::string(name) + " holds " + std::to_string(array.size()) + " values, expected " + std::to_string(expected));
+            throw py::value_error((std::string(name) + " holds " + std::to_string(array.size()) + " values, expected " + std::to_string(expected)).c_str());
         held_.emplace_back(py::borrow<py::object>(value));
         return array.data();
     }

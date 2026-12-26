@@ -71,6 +71,26 @@ jobs:
           evidence="$PWD/evidence"
           cd tests/pytest
           python -m pytest --ignore=mpi_only --junitxml="$evidence/ngsolve-serial.xml"
+      - name: Check the wheels on an installed newer CPython
+        run: |
+          newer=""
+          for version in 3.15 3.14 3.13; do
+            newer=$(command -v "python$version" || true)
+            if [[ -z "$newer" && -d "$RUNNER_TOOL_CACHE/Python" ]]; then
+              newer=$(find "$RUNNER_TOOL_CACHE/Python" -path "*/$version.*/x64/bin/python$version" -print | sort -V | tail -n 1)
+            fi
+            if [[ -n "$newer" ]]; then
+              break
+            fi
+          done
+          if [[ -z "$newer" ]]; then
+            echo "No newer CPython installed" > evidence/newer-cpython.txt
+            exit 0
+          fi
+          "$newer" -m venv "$RUNNER_TEMP/wheel-test-newer"
+          python_new="$RUNNER_TEMP/wheel-test-newer/bin/python"
+          "$python_new" -m pip install evidence/wheelhouse/*.whl
+          "$python_new" -c 'import sys, netgen, ngsolve; print(sys.version, netgen.__file__, ngsolve.__file__)' | tee evidence/newer-cpython.txt
       - name: Test distributed solves with Open MPI
         run: |
           sudo apt-get update

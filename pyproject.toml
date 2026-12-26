@@ -10,12 +10,12 @@ name = "ngsolve-radia"
 # ngsolve was built/linked against (ABI compatibility), which is only known at
 # build time -- see tests/ngsolve_metadata.py.
 # Use the same post release for both fork distributions.
-version = "6.2.2608.post2004"
+version = "6.2.2608.post2005"
 dynamic = ["dependencies"]
 description = "NGSolve finite element library"
 authors = [{ name = "The NGSolve team" }]
 license = "LGPL-2.1-only"
-requires-python = ">=3.10"
+requires-python = ">=3.12"
 
 [project.optional-dependencies]
 test = ["pytest", "scipy", "numpy"]

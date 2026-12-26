@@ -1,4 +1,4 @@
-# Build the netgen-mesher and ngsolve pybind11 wheels of the forks for one
+# Build the netgen-mesher and ngsolve nanobind wheels of the forks for one
 # Python version on Windows (MKL single dynamic library from the mkl wheel;
 # -Cuda adds ngscuda for sm_80+ with the CUDA runtime from exact-version pip
 # packages). Nothing is uploaded: wheels go to <Out>\wheelhouse, with receipt.json.
@@ -46,9 +46,9 @@ $env:TMP = $env:TEMP
 New-Item -ItemType Directory -Force $env:TEMP | Out-Null
 
 function G([string]$repo) { $o = & git.exe -C $repo @args; if ($LASTEXITCODE) { throw "git failed in ${repo}: $args" }; $o }
-$receipt = [ordered]@{ lane = $(if ($Cuda) { "pybind11-cuda-mkl" } else { "pybind11-cpu-mkl" }); mkl = $MklVersion }
+$receipt = [ordered]@{ lane = $(if ($Cuda) { "nanobind-cuda-mkl" } else { "nanobind-cpu-mkl" }); mkl = $MklVersion }
 foreach ($r in @{netgen = $Netgen; ngsolve = $NGSolve}.GetEnumerator()) {
-  $receipt[$r.Key] = [ordered]@{ head = (G $r.Value rev-parse HEAD); clean = -not (G $r.Value status --porcelain --ignore-submodules=none) }
+  $receipt[$r.Key] = [ordered]@{ head = (G $r.Value rev-parse HEAD); clean = -not (G $r.Value status --porcelain --ignore-submodules=none | Where-Object { $_ -ne "?? external_dependencies/pybind11/" }) }
   if (-not $receipt[$r.Key].clean) { throw "$($r.Key) checkout is not clean" } }
 $gitlink = ((G $NGSolve ls-tree HEAD external_dependencies/netgen) -split '\s+')[2]
 if ($receipt.netgen.head -ne $gitlink) { throw "Netgen HEAD $($receipt.netgen.head) is not the NGSolve gitlink $gitlink" }
@@ -81,7 +81,7 @@ $py = "$Job\venv\Scripts\python.exe"
 $env:PATH = "$Job\venv\Scripts;$Job\venv\Library\bin;$env:PATH"
 # the build wheels (netgen-occt-devel, mkl-devel) install their CMake packages into the venv
 $env:CMAKE_PREFIX_PATH = "$Job/venv".Replace('\','/')
-Step "tools" { & $py -m pip install -q build delvewheel "scikit-build-core>=0.11" pybind11-stubgen cmake==3.31.10 ninja==1.13.2 numpy "mkl==$MklVersion" "mkl-devel==$MklVersion" }
+Step "tools" { & $py -m pip install -q build delvewheel "scikit-build-core>=0.11" nanobind==3.1.0 cmake==3.31.10 ninja==1.13.2 numpy "mkl==$MklVersion" "mkl-devel==$MklVersion" }
 $ninja = (Get-Item -LiteralPath "$Job/venv/Scripts/ninja.exe").FullName.Replace('\','/')
 $ninjaArg = "-Ccmake.define.CMAKE_MAKE_PROGRAM=$ninja"
 $Dist = "$Job\dist"
@@ -159,7 +159,7 @@ try {
 } finally { Pop-Location }
 $ngsWheel = @(Get-ChildItem "$Dist\ngsolve_radia-*.whl")
 if ($ngsWheel.Count -ne 1) { throw "expected one ngsolve_radia wheel in $Dist, found $($ngsWheel.Count)" }
-Repair-Wheel $ngsWheel[0] (@("--ignore-existing", "--namespace-pkg", "netgen;netgen.libs;netgen.include", "--exclude", "nglib.dll", "--exclude", "ngcore.dll", "--exclude", "ngcore_python.dll", "--exclude", "TK*.dll", "--exclude", "mkl_*.dll", "--exclude", "libiomp5md.dll") + $cudaExclude)
+Repair-Wheel $ngsWheel[0] (@("--ignore-existing", "--namespace-pkg", "netgen;netgen.libs;netgen.include", "--exclude", "nglib.dll", "--exclude", "ngcore.dll", "--exclude", "ngcore_python.dll", "--exclude", "nanobind*.dll", "--exclude", "TK*.dll", "--exclude", "mkl_*.dll", "--exclude", "libiomp5md.dll") + $cudaExclude)
 
 # no NVIDIA library may be bundled into a repaired wheel
 Add-Type -AssemblyName System.IO.Compression.FileSystem

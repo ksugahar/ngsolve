@@ -1,10 +1,16 @@
 name: Fork manylinux CPU
 on:
   workflow_dispatch:
+    inputs:
+      wheel_run:
+        description: Earlier run ID supplying the wheels
+        type: string
+        required: false
 permissions:
   contents: read
 jobs:
   cpu-wheel:
+    if: inputs.wheel_run == ''
     runs-on: ubuntu-24.04
     timeout-minutes: 150
     strategy:
@@ -58,20 +64,87 @@ jobs:
             bash external_dependencies/netgen/tests/cibw_before_all_linux.sh
             bash tools/build_manylinux_cpu.sh external_dependencies/netgen . /tmp/job /src/evidence "$(nproc)" "$COMPILER"
           '
+      - name: Upload evidence
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: wheel-evidence-${{ matrix.compiler }}
+          path: |
+            evidence/
+            !evidence/unrepaired/
+          if-no-files-found: error
+  test-wheel:
+    needs: cpu-wheel
+    if: ${{ !cancelled() && (needs.cpu-wheel.result == 'success' || (needs.cpu-wheel.result == 'skipped' && inputs.wheel_run != '')) }}
+    permissions:
+      contents: read
+      actions: read
+    runs-on: ubuntu-24.04
+    strategy:
+      fail-fast: false
+      matrix:
+        suite: [netgen, ngsolve, newer, mpi]
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Check out the matching Netgen fork commit
+        run: |
+          sha=$(git rev-parse HEAD:external_dependencies/netgen)
+          git clone --no-checkout https://github.com/ksugahar/netgen.git external_dependencies/netgen
+          git -C external_dependencies/netgen checkout --detach "$sha"
+      - uses: actions/download-artifact@v4
+        with:
+          name: wheel-evidence-intel
+          path: evidence
+          github-token: ${{ github.token }}
+          run-id: ${{ inputs.wheel_run || github.run_id }}
+      - name: Verify wheel hashes and product sources
+        run: |
+          netgen_sha=$(sed -n 's/^netgen=//p' evidence/sources.txt)
+          ngsolve_sha=$(sed -n 's/^ngsolve=//p' evidence/sources.txt)
+          [[ $netgen_sha =~ ^[0-9a-f]{40}$ && $ngsolve_sha =~ ^[0-9a-f]{40}$ ]]
+          git cat-file -e "$ngsolve_sha^{commit}"
+          git diff --exit-code "$ngsolve_sha" HEAD -- . ':(exclude).github' ':(exclude)tests'
+          git -C external_dependencies/netgen cat-file -e "$netgen_sha^{commit}"
+          git -C external_dependencies/netgen diff --exit-code "$netgen_sha" HEAD -- . ':(exclude).github' ':(exclude)tests'
+          rm -f evidence/*-serial.xml evidence/newer-cpython.txt evidence/mpi-*.json evidence/mpi-*.log
+          (cd evidence/wheelhouse && sha256sum --strict --check ../wheels.sha256)
+          diff -u <(awk '{print $2}' evidence/wheels.sha256 | sort) <(cd evidence/wheelhouse && printf '%s\n' *.whl | sort)
       - uses: actions/setup-python@v5
+        if: matrix.suite != 'newer'
         with:
           python-version: "3.12"
-      - name: Test serial use without an MPI runtime
+      - name: Install the paired wheels
+        if: matrix.suite != 'newer'
         run: |
           python -m venv "$RUNNER_TEMP/wheel-test"
           source "$RUNNER_TEMP/wheel-test/bin/activate"
           python -m pip install evidence/wheelhouse/*.whl pytest pytest-check scipy
+      - name: Test serial use without MPI
+        if: matrix.suite == 'netgen' || matrix.suite == 'ngsolve'
+        env:
+          NETGEN_TEST_METIS: "1"
+          NGS_NUM_THREADS: "1"
+          SUITE: ${{ matrix.suite }}
+        run: |
+          source "$RUNNER_TEMP/wheel-test/bin/activate"
+          if command -v mpiexec; then exit 1; fi
           python -c 'import ctypes.util, importlib.util; assert not ctypes.util.find_library("mpi"); assert importlib.util.find_spec("mpi4py") is None; import netgen, ngsolve'
-          NETGEN_TEST_METIS=1 python -m pytest external_dependencies/netgen/tests/pytest --junitxml="$PWD/evidence/netgen-serial.xml"
           evidence="$PWD/evidence"
-          cd tests/pytest
-          python -m pytest --ignore=mpi_only --junitxml="$evidence/ngsolve-serial.xml"
+          if [[ $SUITE == netgen ]]; then
+            cd external_dependencies/netgen/tests/pytest
+            python -m pytest --junitxml="$evidence/netgen-serial.xml"
+          else
+            cd tests/pytest
+            python -m pytest --ignore=mpi_only --junitxml="$evidence/ngsolve-serial.xml"
+          fi
       - name: Check the wheels on an installed newer CPython
+        if: matrix.suite == 'newer'
         run: |
           newer=""
           for version in 3.15 3.14 3.13; do
@@ -92,6 +165,8 @@ jobs:
           "$python_new" -m pip install evidence/wheelhouse/*.whl
           "$python_new" -c 'import sys, netgen, ngsolve; print(sys.version, netgen.__file__, ngsolve.__file__)' | tee evidence/newer-cpython.txt
       - name: Test distributed solves with Open MPI
+        if: matrix.suite == 'mpi'
+        shell: bash
         run: |
           sudo apt-get update
           sudo apt-get install -y openmpi-bin libopenmpi-dev
@@ -100,12 +175,13 @@ jobs:
           python tests/mpi_fork_wheel.py --write evidence/mpi-serial.json
           mpiexec --oversubscribe -n 2 python tests/mpi_fork_wheel.py --compare evidence/mpi-serial.json | tee evidence/mpi-2.log
           mpiexec --oversubscribe -n 4 python tests/mpi_fork_wheel.py --compare evidence/mpi-serial.json | tee evidence/mpi-4.log
-      - name: Upload evidence
+      - name: Upload test evidence
         if: always()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:
-          name: wheel-evidence-${{ matrix.compiler }}
+          name: wheel-tests-${{ matrix.suite }}
           path: |
-            evidence/
-            !evidence/unrepaired/
-          if-no-files-found: error
+            evidence/*-serial.xml
+            evidence/newer-cpython.txt
+            evidence/mpi-*.json
+            evidence/mpi-*.log

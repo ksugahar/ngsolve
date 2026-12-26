@@ -46,7 +46,7 @@ py=$work/venv/bin/python
 export PATH="$work/venv/bin:$PATH" CMAKE_PREFIX_PATH="$work/venv"
 export LD_LIBRARY_PATH="$work/venv/lib${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}"
 "$py" -m pip install build==1.6.1 auditwheel==6.8.2 patchelf==0.19.3.0 \
-    scikit-build-core==1.1.2 pybind11-stubgen==3.0.0 cmake==3.31.10 ninja==1.13.2 \
+    scikit-build-core==1.1.2 nanobind==3.1.0 cmake==3.31.10 ninja==1.13.2 \
     numpy==2.5.5 netgen-occt-devel==8.0.1.2 mkl==2026.2.2 mkl-devel==2026.2.2
 "$py" -m pip freeze > "$out/build-freeze.txt"
 inc=$("$py" -c 'import sysconfig; print(sysconfig.get_path("include"))')
@@ -55,7 +55,8 @@ common=(-Ccmake.define.Python3_EXECUTABLE="$py" -Ccmake.define.Python3_INCLUDE_D
         -Ccmake.define.USE_NATIVE_ARCH=OFF)
 repair=(--plat manylinux_2_28_x86_64 --exclude 'libTK*' --exclude 'libngcore.so*' --exclude 'libnglib.so*')
 "$py" -m build --wheel --no-isolation -Cbuild.verbose=true --outdir "$out/unrepaired" \
-    -Cbuild-dir="$work/netgen" "${common[@]}" -Ccmake.define.USE_GUI=OFF -Ccmake.define.USE_MPI=OFF "$netgen" 2>&1 | tee "$out/netgen-build.log"
+    -Cbuild-dir="$work/netgen" "${common[@]}" -Ccmake.define.USE_GUI=OFF -Ccmake.define.USE_MPI=ON -Ccmake.define.USE_METIS=ON \
+    -Ccmake.define.OPENMPI_INCLUDE_DIR=/opt/openmpi/include -Ccmake.define.MPICH_INCLUDE_DIR=/opt/mpich/include "$netgen" 2>&1 | tee "$out/netgen-build.log"
 "$py" -m auditwheel repair "${repair[@]}" -w "$out/wheelhouse" "$out"/unrepaired/netgen_mesher_radia-*.whl
 "$py" -m pip install --no-deps "$out"/wheelhouse/netgen_mesher_radia-*.whl
 
@@ -70,7 +71,7 @@ export NGSOLVE_BLAS_REQUIREMENT='mkl==2026.2.2'
     -Ccmake.define.MKL_ROOT="$work/venv" -Ccmake.define.MKL_LINK=sdl \
     -Ccmake.define.LAPACK_LIBRARIES="$mkl_rt" "$ngsolve" 2>&1 | tee "$out/ngsolve-build.log"
 grep -F "$mkl_rt" "$work/ngsolve/CMakeCache.txt" > "$out/mkl-link.txt"
-"$py" -m auditwheel repair "${repair[@]}" --exclude 'libmkl_*' --exclude 'libiomp5.so' \
+"$py" -m auditwheel repair "${repair[@]}" --exclude 'libnanobind.so*' --exclude 'libmkl_*' --exclude 'libiomp5.so' \
     -w "$out/wheelhouse" "$out"/unrepaired/ngsolve_radia-*.whl
 if [[ $compiler == intel ]]; then
     "$py" "$ngsolve/tools/add_intel_wheel_notices.py" "$out" "$work/notice-wheels"
@@ -80,8 +81,8 @@ fi
 for wheel in "$out"/wheelhouse/*.whl; do
     printf '\n== %s ==\n' "$(basename "$wheel")"
     "$py" -m auditwheel show "$wheel"
-    if "$py" -m zipfile -l "$wheel" | grep -E '(^|/|[[:space:]])libpython[^/]*[.]so'; then
-        echo "The wheel unexpectedly includes libpython" >&2
+    if "$py" -m zipfile -l "$wheel" | grep -E '(^|/|[[:space:]])lib(python|mpi|mpich)[^/]*[.]so'; then
+        echo "The wheel unexpectedly includes a Python or MPI runtime" >&2
         exit 1
     fi
 done > "$out/auditwheel-show.txt" 2>&1

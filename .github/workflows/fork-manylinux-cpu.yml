@@ -14,11 +14,13 @@ jobs:
     steps:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
         with:
-          # Keep the checkout at the qualified source when repairing workflow orchestration.
-          ref: 5505464d645ea6a48931f9d61af464072377ac0d
           fetch-depth: 0
-          submodules: recursive
           persist-credentials: false
+      - name: Check out the matching Netgen fork commit
+        run: |
+          sha=$(git rev-parse HEAD:external_dependencies/netgen)
+          git clone --no-checkout https://github.com/ksugahar/netgen.git external_dependencies/netgen
+          git -C external_dependencies/netgen checkout --detach "$sha"
       - name: Build paired CPU wheels
         env:
           COMPILER: ${{ matrix.compiler }}
@@ -52,8 +54,32 @@ jobs:
               find /opt/intel/oneapi -type f \( -iname "*redist*" -o -iname "*license*" -o -iname "*notice*" \) \
                 -print > /src/evidence/intel-license-inventory.txt
             fi
+            dnf install -y openmpi-devel mpich-devel
+            bash external_dependencies/netgen/tests/cibw_before_all_linux.sh
             bash tools/build_manylinux_cpu.sh external_dependencies/netgen . /tmp/job /src/evidence "$(nproc)" "$COMPILER"
           '
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Test serial use without an MPI runtime
+        run: |
+          python -m venv "$RUNNER_TEMP/wheel-test"
+          source "$RUNNER_TEMP/wheel-test/bin/activate"
+          python -m pip install evidence/wheelhouse/*.whl pytest pytest-check scipy
+          python -c 'import ctypes.util, importlib.util; assert not ctypes.util.find_library("mpi"); assert importlib.util.find_spec("mpi4py") is None; import netgen, ngsolve'
+          NETGEN_TEST_METIS=1 python -m pytest external_dependencies/netgen/tests/pytest --junitxml="$PWD/evidence/netgen-serial.xml"
+          evidence="$PWD/evidence"
+          cd tests/pytest
+          python -m pytest --ignore=mpi_only --junitxml="$evidence/ngsolve-serial.xml"
+      - name: Test distributed solves with Open MPI
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y openmpi-bin libopenmpi-dev
+          source "$RUNNER_TEMP/wheel-test/bin/activate"
+          python -m pip install mpi4py
+          python tests/mpi_fork_wheel.py --write evidence/mpi-serial.json
+          mpiexec --oversubscribe -n 2 python tests/mpi_fork_wheel.py --compare evidence/mpi-serial.json | tee evidence/mpi-2.log
+          mpiexec --oversubscribe -n 4 python tests/mpi_fork_wheel.py --compare evidence/mpi-serial.json | tee evidence/mpi-4.log
       - name: Upload evidence
         if: always()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02

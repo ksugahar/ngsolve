@@ -540,7 +540,6 @@ namespace ngcomp
         Array<int> col(specialelements.Size());
         col = -1;
 
-        int maxcolor = 0;
         
         int basecol = 0;
         Array<unsigned int> mask(ndof);
@@ -593,7 +592,6 @@ namespace ngcomp
                            }
                          
                          col[nr] = color;
-                         if (color > maxcolor) maxcolor = color;
                          
                          for (auto d : dofs) 
                            mask[d] |= checkbit;
@@ -608,6 +606,8 @@ namespace ngcomp
             basecol += 8*sizeof(unsigned int); // 32;
           }
 
+        int maxcolor = 0;
+        for (int c : col) maxcolor = max(maxcolor, c);
         Array<int> cntcol(maxcolor+1);
         cntcol = 0;
 

@@ -867,7 +867,6 @@ lot of new non-zero entries in the matrix!\n" << endl;
         Array<int> col(ma->GetNE(vb));
         col = -1;
 
-        int maxcolor = 0;
         
         int basecol = 0;
         Array<unsigned int> mask(GetNDof());
@@ -950,7 +949,6 @@ lot of new non-zero entries in the matrix!\n" << endl;
                            }
                          
                          col[el.Nr()] = color;
-                         if (color > maxcolor) maxcolor = color;
                          
                          for (auto d : dofs) // el.GetDofs())
                            mask[d] |= checkbit;
@@ -967,6 +965,8 @@ lot of new non-zero entries in the matrix!\n" << endl;
 
         // tcol.Stop();
 
+        int maxcolor = 0;
+        for (int c : col) maxcolor = max(maxcolor, c);
         Array<int> cntcol(maxcolor+1);
         cntcol = 0;
 

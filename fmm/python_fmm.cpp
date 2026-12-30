@@ -186,7 +186,8 @@ AddCurrent or Calc().
                             + " (one value per point)");
     NumpyArray<Complex> carr(arr);
     Array<Complex> vals(n);
-    if (carr.ndim() == 0)
+    // Contiguous conversion promotes a scalar to a one-element vector.
+    if (arr.ndim() == 0)
       vals = *carr.data();
     else
       for (size_t i = 0; i < n; i++)

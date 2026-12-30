@@ -118,7 +118,8 @@ namespace ngcomp
       }
 
     
-    if(flags.GetDefineFlag("nograds"))
+    nograds = flags.GetDefineFlag("nograds");
+    if (nograds)
       {
 	gradientdomains.Clear();   
 	gradientboundaries.Clear();   

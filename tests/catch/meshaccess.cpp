@@ -1,6 +1,7 @@
 
 #include "catch.hpp"
 #include <meshaccess.hpp>
+#include <hcurlhofespace.hpp>
 
 using namespace ngcomp;
 
@@ -48,3 +49,15 @@ TEST_CASE ("Region")
     }
 }
 
+
+TEST_CASE ("HCurl records the nograds flag for queries and archives")
+{
+  auto ma = make_shared<MeshAccess>("cube.vol");
+  for (bool enabled : {true, false})
+    {
+      Flags flags;
+      if (enabled) flags.SetFlag("nograds");
+      HCurlHighOrderFESpace space(ma, flags);
+      CHECK(space.GetNoGrads() == enabled);
+    }
+}

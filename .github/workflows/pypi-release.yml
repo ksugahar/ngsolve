@@ -20,8 +20,8 @@ jobs:
         shell: bash
         env:
           GH_TOKEN: ${{ github.token }}
-          WIN_SHA256: ${{ vars.RADIA_R24_WIN_SHA256 }}
-          LINUX_SHA256: ${{ vars.RADIA_R24_MANYLINUX_SHA256 }}
+          WIN_SHA256: ${{ vars.RADIA_R25_WIN_SHA256 }}
+          LINUX_SHA256: ${{ vars.RADIA_R25_MANYLINUX_SHA256 }}
         run: |
           set -euo pipefail
           staging_tag='pypi-assets-6.2.2608.post2006-cpu-r25'

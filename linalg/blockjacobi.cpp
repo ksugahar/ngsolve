@@ -930,7 +930,7 @@ namespace ngla
 	for (int i = 0; i < NBLOCKS; i++)
 	  data[i].SetSize(memneed[i]);
 
-        clock_t prevtime = clock();
+        std::atomic<clock_t> prevtime{clock()};
         atomic<int> cnt(0);
         
         ParallelFor ( Range(*blocktable),

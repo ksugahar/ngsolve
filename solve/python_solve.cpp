@@ -858,21 +858,12 @@ void ExportVisFunctions(py::module_ &m) {
               min = std::numeric_limits<float>::max();
               max = std::numeric_limits<float>::lowest();
 
-              map<T_ET, std::atomic<int>> element_counter;
-              map<T_ET, std::atomic<int>> element_index;
-              for (auto et : {ET_POINT, ET_SEGM, ET_TRIG, ET_QUAD, ET_TET, ET_PRISM, ET_PYRAMID, ET_HEX}) {
-                for (auto curved : {false, true}) {
-                  element_counter[T_ET{et,curved}] = 0;
-                  element_index[T_ET{et,curved}] = 0;
-                }
-              }
-              ma->IterateElements(vb, lh,[&](auto el, LocalHeap& mlh) {
-                  auto et = el.GetType();
-                  element_counter[/* T_ET */ {et,el.is_curved}]++;
-              });
-
+              // Append in mesh order. Resizing the shared result arrays in
+              // parallel invalidates ranges still in use by other elements.
               bool use_simd = true;
-              ma->IterateElements(vb, lh,[&](auto el, LocalHeap& mlh) {
+              for (auto el : ma->Elements(vb)) {
+                  LocalHeap & mlh = lh;
+                  HeapReset reset(mlh);
                   FlatArray<float> min_local(ncomps, mlh);
                   FlatArray<float> max_local(ncomps, mlh);
                   min_local = std::numeric_limits<float>::max();
@@ -914,16 +905,10 @@ void ExportVisFunctions(py::module_ &m) {
                         GetValues<double>( *cf, mlh, mir, vals_real.Range(first,next), vals_imag, min_local, max_local, covariant);
                     }
                   for (auto i : Range(ncomps)) {
-                      float expected = min[i];
-                      while (min_local[i] < expected)
-                          AsAtomic(min[i]).compare_exchange_weak(expected, min_local[i], std::memory_order_relaxed, std::memory_order_relaxed);
-                      expected = max[i];
-                      while (max_local[i] > expected)
-                          AsAtomic(max[i]).compare_exchange_weak(expected, max_local[i], std::memory_order_relaxed, std::memory_order_relaxed);
+                      if (min_local[i] < min[i]) min[i] = min_local[i];
+                      if (max_local[i] > max[i]) max[i] = max_local[i];
                   }
-
-
-                });
+              }
             py::gil_scoped_acquire ac;
             py::dict res_real;
             py::dict res_imag;

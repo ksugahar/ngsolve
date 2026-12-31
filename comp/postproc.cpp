@@ -415,12 +415,13 @@ namespace ngcomp
                   const Region * reg, 
 		  DifferentialOperator * diffop,
 		  LocalHeap & clh,
-                  bool dualdiffop = false, bool use_simd = true, int mdcomp = 0,
+                  bool dualdiffop = false, bool enable_simd = true, int mdcomp = 0,
                   optional<shared_ptr<BitArray>> definedonelements = nullopt,
                   int bonus_intorder = 0)
   {
     typedef typename scal_traits<SCAL>::TSCAL64 SCAL64;
     
+    std::atomic<bool> use_simd{enable_simd};
     static Timer sv("timer setvalues"); RegionTimer r(sv);
 
     auto fes = u.GetFESpace();
@@ -472,6 +473,7 @@ namespace ngcomp
 	auto dual = make_shared<ProxyFunction>(fes, true, false, single_dual_evaluator);
         /** Set up integrators - may need integrators for multiple node-types **/
         Array<shared_ptr<BilinearFormIntegrator>> bli;
+        std::mutex dual_integrators;
         Array<shared_ptr<BilinearFormIntegrator>> single_bli;
 	for (auto element_vb : fes->GetDualShapeNodes(vb)) {
 	  shared_ptr<CoefficientFunction> dual_trial;
@@ -575,8 +577,11 @@ namespace ngcomp
                          /** Calc Element Matrix **/
                          FlatMatrix<SCAL64> elmat(fel.GetNDof(), lh); elmat = 0.0;
                          bool symmetric_so_far = true;
-                         for (auto sbfi : single_bli)
-                           { sbfi->CalcElementMatrixAdd (fel, eltrans, elmat, symmetric_so_far, lh); }
+                         {
+                           std::lock_guard<std::mutex> guard(dual_integrators);
+                           for (auto sbfi : single_bli)
+                             sbfi->CalcElementMatrixAdd (fel, eltrans, elmat, symmetric_so_far, lh);
+                         }
                          
                          /** Invert Element Matrix and Solve for RHS **/
                          CalcInverse(elmat); // Not Symmetric !
@@ -596,6 +601,7 @@ namespace ngcomp
                    }
                  catch (const ExceptionNOSIMD& e)
                    {
+                     std::lock_guard<std::mutex> guard(dual_integrators);
                      use_simd = false;
 		     for (auto sbfi : single_bli)
 		       { sbfi->SetSimdEvaluate(false); }
@@ -659,8 +665,11 @@ namespace ngcomp
                  /** Calc Element Matrix **/
                  FlatMatrix<SCAL64> elmat(fel.GetNDof(), lh); elmat = 0.0;
                  bool symmetric_so_far = true;
-                 for (auto sbfi : single_bli)
-                   { sbfi->CalcElementMatrixAdd (fel, eltrans, elmat, symmetric_so_far, lh); }
+                 {
+                   std::lock_guard<std::mutex> guard(dual_integrators);
+                   for (auto sbfi : single_bli)
+                     sbfi->CalcElementMatrixAdd (fel, eltrans, elmat, symmetric_so_far, lh);
+                 }
                  
                  /** Invert Element Matrix and Solve for RHS **/
                  CalcInverse(elmat); // Not Symmetric !
@@ -1549,7 +1558,7 @@ namespace ngfem
       CheckDeformation (*dx.deformation, ma);
     
     LocalHeap glh(10000000, "integrate-lh");
-    bool use_simd = true;
+    std::atomic<bool> use_simd{true};
     TSCAL sum = 0.0;
 
     BitArray defon;

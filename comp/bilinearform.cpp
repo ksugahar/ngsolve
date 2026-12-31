@@ -2734,7 +2734,6 @@ namespace ngcomp
 
             clh.CleanUp();
 
-            bool assembledspecialelements = false;
             
 
             static Timer tspecial("Special Elements");
@@ -2773,11 +2772,10 @@ namespace ngcomp
                     AddElementMatrix (dnums, dnums, elmat, ElementId(BND,i), true, lh);
                   }
                   
-                  assembledspecialelements = true;
                   lh.CleanUp();
                 }
             }, 10*TaskManager::GetNumThreads());
-            if(assembledspecialelements) cout << IM(3) << "\rassemble special element " 
+            if (nspecel) cout << IM(3) << "\rassemble special element "
                                               << specialelements.Size() << "/" << specialelements.Size() << endl;
             tspecial.Stop();
 
